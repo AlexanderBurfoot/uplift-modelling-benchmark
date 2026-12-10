@@ -1,52 +1,94 @@
-"""Tests for the summaries in the Hillstrom script.
+"""Tests for the summaries and outputs of the Hillstrom script.
 
-The summaries are what the README will quote, so they are checked on a
-small frame where the right answer can be worked out by hand.
+The summaries are what the README quotes, so they are checked on a small
+frame where the right answer can be worked out by hand.
 """
+
+import math
 
 import pandas as pd
 import pytest
 
 from scripts.run_hillstrom import (
+    EVERYONE,
+    TARGET_FRACTION,
     UNRANKED,
+    ate_summary,
     average_effect,
+    evaluate,
     paired_differences,
     summarise,
+    write_outputs,
 )
+from uplift.dgp import DGPConfig, feature_columns, generate
+from uplift.learners import LEARNERS
 
 QINI_BY_SPLIT = {
     "response": [10.0, 20.0, 30.0],
     "s-learner": [50.0, 40.0, 60.0],
     "x-learner": [52.0, 39.0, 65.0],
-    UNRANKED: [0.0, 0.0, 0.0],
+    UNRANKED: [math.nan, math.nan, math.nan],
 }
+UNRANKED_VISITS = [100.0, 110.0, 120.0]
+SMALL_EXPERIMENT_SIZE = 2_000
 
 
 @pytest.fixture
 def results():
-    rows = [
-        {
-            "seed": seed,
-            "learner": learner,
-            "qini_auc": value,
-            "incremental_top_30pct": value * 2,
-            "profit_top_30pct": value * 3,
-        }
-        for learner, values in QINI_BY_SPLIT.items()
-        for seed, value in enumerate(values)
-    ]
+    rows = []
+    for learner, values in QINI_BY_SPLIT.items():
+        unranked = learner == UNRANKED
+        for seed, value in enumerate(values):
+            visits = UNRANKED_VISITS[seed] if unranked else value * 2
+            rows.append(
+                {
+                    "seed": seed,
+                    "learner": learner,
+                    "depth": EVERYONE if unranked else TARGET_FRACTION,
+                    "qini_auc": value,
+                    "incremental_at_depth": visits,
+                    "profit_at_depth": visits * 3,
+                }
+            )
     return pd.DataFrame(rows)
 
 
-def test_summary_reports_mean_and_spread_across_splits(results):
+@pytest.fixture
+def two_arm_frame():
+    return pd.DataFrame(
+        {
+            "treatment": [1, 1, 1, 1, 0, 0, 0, 0],
+            "outcome": [1, 1, 1, 0, 1, 0, 0, 0],
+        }
+    )
+
+
+def test_summary_reports_range_mean_and_spread_across_splits(results):
+    response = summarise(results).loc["response"]
+    assert response["qini_auc_min"] == pytest.approx(10.0)
+    assert response["qini_auc_max"] == pytest.approx(30.0)
+    assert response["qini_auc_mean"] == pytest.approx(20.0)
+    assert response["qini_auc_std"] == pytest.approx(10.0)
+    assert response["splits"] == 3
+
+
+def test_summary_carries_the_depth_each_strategy_targets(results):
     summary = summarise(results)
-    assert summary.loc["response", "qini_auc_mean"] == pytest.approx(20.0)
-    assert summary.loc["response", "qini_auc_std"] == pytest.approx(10.0)
-    assert summary.loc["s-learner", "profit_top_30pct_mean"] == pytest.approx(150.0)
+    assert summary.loc["s-learner", "depth"] == TARGET_FRACTION
+    assert summary.loc[UNRANKED, "depth"] == EVERYONE
 
 
-def test_summary_keeps_the_unranked_row(results):
-    assert summarise(results).loc[UNRANKED, "qini_auc_mean"] == 0.0
+def test_unranked_qini_stays_undefined_in_the_summary(results):
+    unranked = summarise(results).loc[UNRANKED]
+    for stat in ["min", "max", "mean", "std"]:
+        assert math.isnan(unranked[f"qini_auc_{stat}"])
+
+
+def test_unranked_visits_and_profit_are_still_summarised(results):
+    unranked = summarise(results).loc[UNRANKED]
+    assert unranked["incremental_at_depth_min"] == pytest.approx(100.0)
+    assert unranked["incremental_at_depth_max"] == pytest.approx(120.0)
+    assert unranked["profit_at_depth_mean"] == pytest.approx(330.0)
 
 
 def test_differences_are_taken_within_each_split(results):
@@ -67,13 +109,45 @@ def test_the_unranked_row_is_not_compared_as_a_learner(results):
     assert not any(UNRANKED in comparison for comparison in comparisons)
 
 
-def test_average_effect_is_the_difference_in_outcome_rates():
-    frame = pd.DataFrame(
-        {
-            "treatment": [1, 1, 1, 1, 0, 0, 0, 0],
-            "outcome": [1, 1, 1, 0, 1, 0, 0, 0],
-        }
-    )
-    effect, half_width = average_effect(frame)
+def test_average_effect_is_the_difference_in_outcome_rates(two_arm_frame):
+    effect, half_width = average_effect(two_arm_frame)
     assert effect == pytest.approx(0.5)
     assert half_width > 0
+
+
+def test_ate_summary_is_one_row_matching_the_average_effect(two_arm_frame):
+    ate = ate_summary(two_arm_frame)
+    effect, half_width = average_effect(two_arm_frame)
+    assert len(ate) == 1
+    assert ate.loc[0, "effect"] == pytest.approx(effect)
+    assert ate.loc[0, "ci95_half_width"] == pytest.approx(half_width)
+    assert ate.loc[0, "customers"] == len(two_arm_frame)
+    assert ate.loc[0, "treated_share"] == pytest.approx(0.5)
+
+
+def test_every_learner_gets_a_real_qini_and_only_the_unranked_row_is_nan():
+    frame = generate(DGPConfig(n=SMALL_EXPERIMENT_SIZE, seed=0))
+    frame = frame[["treatment", "outcome", *feature_columns(frame)]]
+    rows = pd.DataFrame(evaluate(frame, feature_columns(frame), seed=0))
+
+    learners = rows[rows["learner"] != UNRANKED]
+    assert set(learners["learner"]) == set(LEARNERS)
+    assert learners["qini_auc"].notna().all()
+    assert (learners["depth"] == TARGET_FRACTION).all()
+
+    unranked = rows[rows["learner"] == UNRANKED].iloc[0]
+    assert math.isnan(unranked["qini_auc"])
+    assert unranked["depth"] == EVERYONE
+
+
+def test_outputs_round_trip_through_csv(results, two_arm_frame, tmp_path):
+    write_outputs(results, ate_summary(two_arm_frame), tmp_path)
+
+    per_split = pd.read_csv(tmp_path / "hillstrom_results.csv")
+    assert per_split[per_split["learner"] == UNRANKED]["qini_auc"].isna().all()
+
+    stability = pd.read_csv(tmp_path / "hillstrom_stability.csv", index_col="learner")
+    pd.testing.assert_frame_equal(stability, summarise(results), check_dtype=False)
+
+    ate = pd.read_csv(tmp_path / "hillstrom_ate.csv")
+    assert ate.loc[0, "effect"] == pytest.approx(0.5)

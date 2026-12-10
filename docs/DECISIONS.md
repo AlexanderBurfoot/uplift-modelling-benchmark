@@ -125,6 +125,33 @@ leads is reported as it is.
 The average treatment effect is computed on the full sample rather than a
 training split. It involves no model, so there is nothing to hold out for.
 
+## 2026-12-10 — Target-everyone has no Qini area, and depth is a column
+
+Targeting everyone ranks nobody, so its `qini_auc` is NaN, not 0. Qini
+measures a ranking; 0 would assert a ranking no better than random, and
+would enter means, sorts and plots as if it were one. The NaN is kept
+through the summary rather than filled or dropped, and the README shows the
+cell as "—". Its incremental visits and profit are real numbers and are
+reported.
+
+The columns `incremental_top_30pct` and `profit_top_30pct` became
+`incremental_at_depth` and `profit_at_depth`, with a `depth` column beside
+them: 0.3 for the learners, 1.0 for target-everyone. The old names
+mislabelled the target-everyone row, which was never measured at 30%.
+
+## 2026-12-10 — A/B result and stability ranges written to their own files
+
+`results/hillstrom_ate.csv` holds the full-sample average effect, its 95%
+half-width and the sample it came from, so the README's headline number is
+checked against a file rather than copied from terminal output. It is kept
+apart from the per-learner files because it involves no model and no split.
+
+`results/hillstrom_stability.csv` gives each learner's minimum, maximum,
+mean and spread across the existing 20 splits. A separate run over fewer
+splits was considered and rejected: it would put two Hillstrom runs behind
+one README section, and the extremes of five draws depend on which five
+seeds are picked, which is the problem the 20-split change was made to fix.
+
 ## Open
 
 - Uplift trees not implemented. Deliberate scope cut for the first version.

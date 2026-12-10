@@ -6,12 +6,17 @@ ranking metrics apply. Downloads the dataset to data/raw on first run.
     python scripts/run_hillstrom.py
 
 Repeats the train-test split over several seeds, because on one split the
-ordering of the uplift learners is decided by noise. Writes one row per
-split and learner to results/hillstrom_results.csv and prints the summary.
+ordering of the uplift learners is decided by noise. Writes three files to
+results/:
+
+    hillstrom_results.csv    one row per split and learner
+    hillstrom_stability.csv  range, mean and spread per learner across splits
+    hillstrom_ate.csv        the plain A/B result on the full sample
 """
 
 from __future__ import annotations
 
+import math
 import sys
 from itertools import combinations
 from pathlib import Path
@@ -39,7 +44,8 @@ SPLIT_SEEDS = tuple(range(20))
 Z_95 = 1.96
 
 UNRANKED = "target everyone"
-SUMMARY_METRICS = ["qini_auc", "incremental_top_30pct", "profit_top_30pct"]
+SUMMARY_METRICS = ["qini_auc", "incremental_at_depth", "profit_at_depth"]
+SUMMARY_STATS = ["min", "max", "mean", "std"]
 
 
 def average_effect(frame: pd.DataFrame) -> tuple[float, float]:
@@ -57,6 +63,22 @@ def average_effect(frame: pd.DataFrame) -> tuple[float, float]:
     return effect, Z_95 * standard_error
 
 
+def ate_summary(frame: pd.DataFrame) -> pd.DataFrame:
+    """The plain A/B result as a one-row table, for the results file."""
+    effect, half_width = average_effect(frame)
+    return pd.DataFrame(
+        [
+            {
+                "effect": effect,
+                "ci95_half_width": half_width,
+                "customers": len(frame),
+                "treated_share": frame["treatment"].mean(),
+                "outcome_rate": frame["outcome"].mean(),
+            }
+        ]
+    )
+
+
 def targeting_row(
     name: str, seed: int, test: pd.DataFrame, score, depth: float, qini_auc: float
 ) -> dict:
@@ -72,10 +94,10 @@ def targeting_row(
     return {
         "seed": seed,
         "learner": name,
+        "depth": depth,
         "qini_auc": qini_auc,
-        "incremental_top_30pct": incremental,
-        "profit_top_30pct": incremental * VALUE_PER_VISIT
-        - contacts * COST_PER_CONTACT,
+        "incremental_at_depth": incremental,
+        "profit_at_depth": incremental * VALUE_PER_VISIT - contacts * COST_PER_CONTACT,
     }
 
 
@@ -94,25 +116,28 @@ def evaluate(frame: pd.DataFrame, columns: list[str], seed: int) -> list[dict]:
             targeting_row(name, seed, test, predicted, TARGET_FRACTION, qini_auc)
         )
 
-    # A constant score is deliberate: at full depth the Qini endpoint does
-    # not depend on the ranking. Targeting everyone ranks nobody, so its
-    # Qini area is zero by definition rather than computed.
+    # Targeting everyone ranks nobody, so it has no Qini area: the quantity
+    # measures a ranking and there is none to measure. Zero would claim a
+    # ranking no better than random. The constant score only selects the
+    # whole test set, where the endpoint does not depend on order.
     unranked = test["outcome"] * 0 + 1
-    rows.append(targeting_row(UNRANKED, seed, test, unranked, EVERYONE, 0.0))
+    rows.append(targeting_row(UNRANKED, seed, test, unranked, EVERYONE, math.nan))
     return rows
 
 
 def summarise(results: pd.DataFrame) -> pd.DataFrame:
-    """Mean and standard deviation of each metric across splits.
+    """Range, mean and standard deviation of each metric across splits.
 
-    The standard deviation describes how far one split can sit from another.
-    It is not a standard error: the splits reuse the same customers, so they
-    are not independent draws.
+    The spread describes how far one split can sit from another. It is not a
+    standard error: the splits reuse the same customers, so they are not
+    independent draws. A metric that is undefined for a row (Qini for the
+    unranked strategy) stays undefined in its summary.
     """
-    grouped = results.groupby("learner", sort=False)[SUMMARY_METRICS]
-    summary = grouped.agg(["mean", "std"])
+    groups = results.groupby(["learner", "depth"], sort=False)
+    summary = groups[SUMMARY_METRICS].agg(SUMMARY_STATS)
     summary.columns = [f"{metric}_{stat}" for metric, stat in summary.columns]
-    return summary
+    summary.insert(0, "splits", groups.size())
+    return summary.reset_index("depth")
 
 
 def paired_differences(results: pd.DataFrame) -> pd.DataFrame:
@@ -141,6 +166,14 @@ def paired_differences(results: pd.DataFrame) -> pd.DataFrame:
     return pd.DataFrame(rows).set_index("comparison")
 
 
+def write_outputs(results: pd.DataFrame, ate: pd.DataFrame, directory: Path) -> None:
+    """Write the per-split results, the stability summary and the A/B result."""
+    directory.mkdir(exist_ok=True)
+    results.to_csv(directory / "hillstrom_results.csv", index=False)
+    summarise(results).to_csv(directory / "hillstrom_stability.csv")
+    ate.to_csv(directory / "hillstrom_ate.csv", index=False)
+
+
 def main(
     outcome: str = "visit",
     segment: str = "Womens E-Mail",
@@ -154,7 +187,8 @@ def main(
     # The plain A/B result first. Every heterogeneity claim below has to be
     # read against this, and if the average effect is indistinguishable from
     # zero then ranking by predicted effect is ranking noise.
-    effect, half_width = average_effect(frame)
+    ate = ate_summary(frame)
+    effect, half_width = ate.loc[0, ["effect", "ci95_half_width"]]
     print(f"\naverage treatment effect: {effect:+.4f} (95% CI +/- {half_width:.4f})\n")
 
     rows: list[dict] = []
@@ -163,8 +197,7 @@ def main(
         print(f"  split seed={seed} done", flush=True)
 
     results = pd.DataFrame(rows)
-    RESULTS.mkdir(exist_ok=True)
-    results.to_csv(RESULTS / "hillstrom_results.csv", index=False)
+    write_outputs(results, ate, RESULTS)
 
     print(f"\nAcross {len(seeds)} splits:\n")
     print(summarise(results).round(2).to_string())

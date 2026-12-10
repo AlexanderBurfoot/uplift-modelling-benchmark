@@ -75,6 +75,95 @@ are the honest output.
 
 Full per-seed numbers are in `results/synthetic_results.csv`.
 
+## Results on Hillstrom
+
+**At the illustrative costs used here, targeting everyone maximises
+incremental visits but minimises profit, and it does so on all 20 splits.**
+Mailing every customer produces on average at least twice the incremental
+visits of any model's top 30%, and loses money doing it, because most of those emails go
+to people whose behaviour they do not change.
+
+The data is Kevin Hillstrom's email experiment, restricted to the women's
+email against no email: 42,693 customers, 50.1% treated, with a website
+visit in the following two weeks as the outcome and an overall visit rate
+of 12.9%.
+
+**The plain A/B result comes first.** On the full sample the email raised
+the probability of a visit by **0.0452 (95% CI ±0.0063)**. The interval is
+far from zero, so there is a real average effect for a model to find
+heterogeneity in. It says nothing about who that effect comes from, which
+is the question the rest of this section asks.
+
+Learners are fitted on 70% of customers and scored on the held-out 30%,
+repeated over 20 train/test splits. Qini area here is raw (incremental
+visits above random targeting, integrated over depth), not a fraction of
+the oracle as in the synthetic table: real data has no oracle to divide by,
+so the magnitudes are not comparable with that table, only the signs.
+
+| Strategy | Targets | Qini area, range | Beats response | Incremental visits, mean | Profit, mean | Profit, range |
+|---|---|---|---|---|---|---|
+| Response model | Top 30% | 0.9 to 32.0 | — | 113.0 | 34.4 | −73.0 to 99.9 |
+| S-learner | Top 30% | 35.4 to 60.3 | 20 of 20 | 145.6 | 99.1 | 55.9 to 147.4 |
+| T-learner | Top 30% | 36.1 to 61.3 | 20 of 20 | 146.3 | 100.0 | 35.2 to 153.4 |
+| X-learner | Top 30% | 40.3 to 62.9 | 20 of 20 | 143.9 | 94.2 | 49.1 to 155.1 |
+| Target everyone | Everyone | — | — | 294.8 | −52.6 | −149.8 to 32.9 |
+
+Targeting everyone has no Qini area because it ranks nobody, and Qini
+measures a ranking. "Beats response" counts the splits on which a learner's
+Qini area exceeds the response model's on the same test customers.
+
+**All three uplift learners beat the response model on every split, and
+the ordering among them is unresolved at this sample size.** Their Qini
+ranges overlap almost entirely. Paired on the same test customers, the
+X-learner is ahead of the S-learner on 10 of the 20 splits, ahead of the
+T-learner on 14, and the S-learner is ahead of the T-learner on 15. That
+last count leans one way, but the splits reuse the same customers, so they
+are not independent results and the lean is not evidence that one learner
+is better.
+
+**The response model's Qini area is positive here, unlike on synthetic
+data.** It is above zero on all 20 splits, where on synthetic data it sat
+at or below zero in three of the five scenarios. The difference is in how
+the data was built. The synthetic generator makes the features that drive
+conversion disjoint from the features that drive the effect, by
+construction: an adversarial setting in which ranking by likelihood to
+convert carries no information about who the treatment changes. Real
+customers have no such wall, and the people likeliest to visit anyway are
+plausibly also among those an email moves, so ranking by response picks up
+some uplift by accident. That is a plausible reading, not a tested one,
+since the real data cannot show which features drive the effect. The
+response model still captures the fewest incremental visits of any ranking,
+and the synthetic result is the warning that the overlap it relies on
+cannot be counted on.
+
+**Profit ranks the learners differently from Qini.** The T-learner has the
+highest mean profit of the three while trailing the S-learner on Qini in
+most splits. Profit reads the curve at one depth, the top 30%, while Qini
+integrates over every depth, so a learner can be best at one cut-off and
+worse across the rest. The profit gaps between the three learners are well
+inside their split-to-split ranges, so profit does not settle the ordering
+either.
+
+**The costs and values are invented.** Hillstrom publishes neither. At
+$0.10 per email and $2.00 per visit, break-even is 0.05 incremental visits
+per email sent; the average effect is 0.0452, so mailing everyone loses
+money in expectation, and a model profits only by finding the customers
+above that line. A value per visit of about $2.21 would bring mailing
+everyone to break-even. The visits half of the headline does not depend on
+these numbers; the profit half does. The profit columns show the shape of
+the decision, not a forecast.
+
+**What this cannot show.** Each customer was either emailed or not, so
+their individual effect is never observed, and on real data there is no
+PEHE, no effect correlation and no normalised Qini: only how rankings
+compare with each other and with random targeting. Whether any learner
+estimates individual effects accurately cannot be checked here. That is the
+question the synthetic benchmark exists to answer.
+
+Per-split numbers are in `results/hillstrom_results.csv`, the ranges in
+`results/hillstrom_stability.csv` and the A/B result in
+`results/hillstrom_ate.csv`.
+
 ## Running it
 
 Python 3.10 or later. Developed on 3.14; CI runs 3.10, 3.12, 3.13 and 3.14,
@@ -83,9 +172,9 @@ so the declared floor is tested rather than assumed.
 ```bash
 python3 -m venv .venv && source .venv/bin/activate
 pip install -e ".[dev]"
-pytest                          # 98 tests
+pytest                          # 117 tests
 python scripts/run_synthetic.py # the table above
-python scripts/run_hillstrom.py # real randomised data
+python scripts/run_hillstrom.py # the Hillstrom section
 ```
 
 The editable install matters: the tests import `uplift`, and bare `pytest`
