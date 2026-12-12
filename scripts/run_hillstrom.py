@@ -27,7 +27,12 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from uplift import metrics  # noqa: E402
 from uplift.data import feature_columns, load_hillstrom  # noqa: E402
-from uplift.learners import LEARNERS  # noqa: E402
+from uplift.learners import (  # noqa: E402
+    DIAGNOSTICS,
+    LEARNERS,
+    ControlResponseModel,
+    ResponseModel,
+)
 
 RESULTS = Path(__file__).resolve().parent.parent / "results"
 
@@ -46,6 +51,8 @@ Z_95 = 1.96
 UNRANKED = "target everyone"
 SUMMARY_METRICS = ["qini_auc", "incremental_at_depth", "profit_at_depth"]
 SUMMARY_STATS = ["min", "max", "mean", "std"]
+# (earlier, later): the comparison reads "later minus earlier".
+LEAK = (ControlResponseModel.name, ResponseModel.name)
 
 
 def average_effect(frame: pd.DataFrame) -> tuple[float, float]:
@@ -102,13 +109,13 @@ def targeting_row(
 
 
 def evaluate(frame: pd.DataFrame, columns: list[str], seed: int) -> list[dict]:
-    """Fit every learner on one train-test split and score it on the test."""
+    """Fit every learner and diagnostic on one split and score it on the test."""
     train = frame.sample(frac=TRAIN_FRACTION, random_state=seed)
     test = frame.drop(train.index)
     X_train, X_test = train[columns].values, test[columns].values
 
     rows = []
-    for name, cls in LEARNERS.items():
+    for name, cls in {**LEARNERS, **DIAGNOSTICS}.items():
         model = cls().fit(X_train, train["treatment"], train["outcome"])
         predicted = model.predict_uplift(X_test)
         qini_auc = metrics.qini_auc(test["outcome"], test["treatment"], predicted)
@@ -140,19 +147,17 @@ def summarise(results: pd.DataFrame) -> pd.DataFrame:
     return summary.reset_index("depth")
 
 
-def paired_differences(results: pd.DataFrame) -> pd.DataFrame:
-    """Qini area of each learner against each other, split by split.
+def compare_pairs(results: pd.DataFrame, pairs: list[tuple[str, str]]) -> pd.DataFrame:
+    """Qini area of each (earlier, later) pair, split by split.
 
-    Both learners in a pair are scored on the same test customers, so the
+    Both models in a pair are scored on the same test customers, so the
     difference removes the variation that comes from which customers landed
-    in the test set and leaves the part that separates the learners.
+    in the test set and leaves the part that separates the models.
     """
     ranked = results[results["learner"] != UNRANKED]
     by_split = ranked.pivot(index="seed", columns="learner", values="qini_auc")
-    learners = [name for name in LEARNERS if name in by_split.columns]
-
     rows = []
-    for earlier, later in combinations(learners, 2):
+    for earlier, later in pairs:
         difference = by_split[later] - by_split[earlier]
         rows.append(
             {
@@ -164,6 +169,18 @@ def paired_differences(results: pd.DataFrame) -> pd.DataFrame:
             }
         )
     return pd.DataFrame(rows).set_index("comparison")
+
+
+def paired_differences(results: pd.DataFrame) -> pd.DataFrame:
+    """Qini area of each learner against each other; diagnostics are left out."""
+    present = set(results["learner"])
+    learners = [name for name in LEARNERS if name in present]
+    return compare_pairs(results, list(combinations(learners, 2)))
+
+
+def leak_difference(results: pd.DataFrame) -> pd.DataFrame:
+    """How much Qini area the response model gains from seeing treated outcomes."""
+    return compare_pairs(results, [LEAK])
 
 
 def write_outputs(results: pd.DataFrame, ate: pd.DataFrame, directory: Path) -> None:
@@ -203,6 +220,8 @@ def main(
     print(summarise(results).round(2).to_string())
     print("\nPaired differences in Qini area:\n")
     print(paired_differences(results).round(2).to_string())
+    print("\nResponse model minus its control-only version:\n")
+    print(leak_difference(results).round(2).to_string())
     return results
 
 

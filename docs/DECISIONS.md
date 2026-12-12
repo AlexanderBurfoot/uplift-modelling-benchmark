@@ -17,6 +17,17 @@ Baseline conversion and treatment effect are driven by different features. If
 they shared features, a response model would score well on uplift metrics for
 the wrong reason and the central comparison in the README would be worthless.
 
+Addendum 2026-12-11: disjoint features do not make the response model blind
+to the effect. It is fitted to everyone's outcomes, ignoring treatment, so
+it learns the baseline rate plus the treated share times the effect, and
+the treated outcomes leak part of the effect in. That is why its synthetic
+Qini ratio is positive. A one-off check outside the benchmark fitted it on
+the control arm only and its ratio fell to about zero or slightly below in
+every measurable scenario. The same leak applies on Hillstrom, so the
+README gives it there as one of two explanations for the positive Qini.
+The one-off check has since become part of the benchmark; see "Control-only
+response model run as a diagnostic" below.
+
 ## 2026-10-10 — Qini definition pinned and documented
 
 `Q(k) = Y_t(k) - Y_c(k) * N_t(k)/N_c(k)`. Several incompatible definitions
@@ -151,6 +162,68 @@ mean and spread across the existing 20 splits. A separate run over fewer
 splits was considered and rejected: it would put two Hillstrom runs behind
 one README section, and the extremes of five draws depend on which five
 seeds are picked, which is the problem the 20-split change was made to fix.
+
+## 2026-12-11 — Synthetic benchmark run over 20 seeds, with paired intervals
+
+Three seeds were too few: several README findings were artefacts of them.
+With 20, the X-learner's baseline lead became a tie, its expected win on
+unbalanced arms reversed into a loss to the S-learner, the response model's
+"at or below zero" became positive everywhere, and the constant-effect row
+turned out to be a null by construction, since with one effect for
+everyone even the oracle has nothing to rank.
+
+Each synthetic seed draws a fresh population as well as a fresh split, so
+unlike the Hillstrom splits the seeds are independent repetitions. That
+makes a t-interval on the paired per-seed difference a genuine confidence
+interval, and `results/synthetic_comparisons.csv` holds one for every pair
+of learners in every scenario. Comparisons use raw Qini area, not the
+oracle ratio, so nothing is divided by a denominator near zero. The pooled
+ratio table is kept as it was, per the pooling decision above.
+
+Bold in the ratio table now means a learner whose paired interval against
+every other learner excludes zero, not the largest number in the row; the
+largest number bolded noise. With 30 intervals, about 1.5 exclude zero by
+chance at 95%, and the README says so where a lone interval does.
+
+## 2026-12-11 — README checks cover the synthetic prose and the bold rule
+
+The synthetic prose quoted numbers no check covered, and they were the ones
+that changed with 20 seeds. The synthetic section now follows the Hillstrom
+rule: every number is matched by a claim or the check fails, including
+numbers in table row labels, and each bold cell must satisfy the bold rule.
+The checker was split into `readme_common.py`, `readme_synthetic.py` and
+`readme_hillstrom.py`, with `check_readme_claims.py` as the entry point,
+to keep each file to one job.
+
+## 2026-12-11 — Control-only response model run as a diagnostic
+
+The leak explanation rested on a one-off script, so the README quoted no
+numbers for it. `ControlResponseModel` makes it part of the benchmark: the
+response model fitted on control rows only, so no treated outcome reaches
+it. A test flips every treated outcome and requires its predictions to stay
+identical, and requires the ordinary response model's to change.
+
+It is a diagnostic, not a learner. It lives in `DIAGNOSTICS`, not
+`LEARNERS`, so it is fitted and scored on every seed and split but never
+enters the learner comparisons, the bold rule, the "30 intervals" count or
+the targeting claims. Adding it to `LEARNERS` would have added 20 synthetic
+intervals and 4 Hillstrom pairs that answer no question anyone asked. Its
+one comparison, response minus control-only, is written to
+`results/synthetic_leak.csv` rather than appended to the comparisons file,
+for the same reason. On Hillstrom it appears in the stability file and the
+leak comparison is printed.
+
+Result: on synthetic data the control-only ratio is slightly below zero in
+every measurable scenario, and the gap to the ordinary response model has
+an interval above zero in each. On Hillstrom the control-only Qini is above
+zero on 8 of 20 splits, and the ordinary response model beats it on all 20.
+Of the README's two explanations for the positive Hillstrom Qini, the leak
+accounts for it and the overlap explanation finds no support, so the
+README now says that.
+
+Results must be regenerated with `.venv/bin/python`. The system interpreter
+has a different scikit-learn, which shifts every fitted model's numbers by
+several points; the README check cannot catch this because it never refits.
 
 ## Open
 

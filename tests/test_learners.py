@@ -10,7 +10,15 @@ import pytest
 
 from uplift import metrics
 from uplift.dgp import DGPConfig, feature_columns, generate
-from uplift.learners import LEARNERS, ResponseModel, SLearner, TLearner, XLearner
+from uplift.learners import (
+    DIAGNOSTICS,
+    LEARNERS,
+    ControlResponseModel,
+    ResponseModel,
+    SLearner,
+    TLearner,
+    XLearner,
+)
 
 UPLIFT_LEARNERS = (SLearner, TLearner, XLearner)
 
@@ -133,3 +141,51 @@ def test_x_learner_accepts_a_known_propensity(split):
 
 def test_learner_registry_is_complete():
     assert set(LEARNERS) == {"response", "s-learner", "t-learner", "x-learner"}
+
+
+def test_the_control_only_model_is_a_diagnostic_not_a_learner():
+    assert set(DIAGNOSTICS) == {ControlResponseModel.name}
+    assert not set(DIAGNOSTICS) & set(LEARNERS)
+
+
+def _with_treated_outcomes_flipped(train):
+    flipped = train["outcome"].copy()
+    treated = train["treatment"] == 1
+    flipped[treated] = 1 - flipped[treated]
+    return flipped
+
+
+def test_control_only_model_ignores_treated_outcomes(split):
+    """Flipping every treated outcome must leave its predictions unchanged."""
+    train, test, columns = split
+    flipped = _with_treated_outcomes_flipped(train)
+    original = _fit(ControlResponseModel, train, columns).predict_uplift(
+        test[columns].values
+    )
+    after = (
+        ControlResponseModel()
+        .fit(train[columns].values, train["treatment"], flipped)
+        .predict_uplift(test[columns].values)
+    )
+    np.testing.assert_array_equal(original, after)
+
+
+def test_ordinary_response_model_does_use_treated_outcomes(split):
+    """The contrast that makes the previous test meaningful."""
+    train, test, columns = split
+    flipped = _with_treated_outcomes_flipped(train)
+    original = _fit(ResponseModel, train, columns).predict_uplift(test[columns].values)
+    after = (
+        ResponseModel()
+        .fit(train[columns].values, train["treatment"], flipped)
+        .predict_uplift(test[columns].values)
+    )
+    assert not np.allclose(original, after)
+
+
+def test_control_only_model_refuses_data_without_control_customers(split):
+    train, _, columns = split
+    with pytest.raises(ValueError, match="control"):
+        ControlResponseModel().fit(
+            train[columns].values, np.ones(len(train)), train["outcome"]
+        )

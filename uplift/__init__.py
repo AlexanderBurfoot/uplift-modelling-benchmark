@@ -1,7 +1,15 @@
 """Uplift modelling benchmark: learners, metrics and a synthetic oracle."""
 
 from uplift.dgp import DGPConfig, generate
-from uplift.learners import LEARNERS, ResponseModel, SLearner, TLearner, XLearner
+from uplift.learners import (
+    DIAGNOSTICS,
+    LEARNERS,
+    ControlResponseModel,
+    ResponseModel,
+    SLearner,
+    TLearner,
+    XLearner,
+)
 from uplift.metrics import (
     effect_correlation,
     incremental_at_k,
@@ -17,7 +25,9 @@ __all__ = [
     "DGPConfig",
     "generate",
     "LEARNERS",
+    "DIAGNOSTICS",
     "ResponseModel",
+    "ControlResponseModel",
     "SLearner",
     "TLearner",
     "XLearner",

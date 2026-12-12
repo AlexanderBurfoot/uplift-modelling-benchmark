@@ -33,47 +33,104 @@ where it misleads is the most useful single result below.
 
 ## Results on synthetic data
 
-20,000 individuals, 70/30 train-test split, averaged over three seeds.
-`qini_vs_oracle` is Qini area as a fraction of the area achieved by ranking
-on the true effect, so 1.0 is perfect ranking and 0 is no better than random.
+20,000 individuals, 70/30 train-test split, averaged over 20 seeds. Each
+seed draws a fresh population as well as a fresh split, so the seeds are
+independent repetitions of the experiment. `qini_vs_oracle` is Qini area as
+a fraction of the area achieved by ranking on the true effect, so 1.0 is
+perfect ranking and 0 is no better than random. Bold marks a learner whose
+paired interval against every other learner excludes zero.
 
 | Scenario | Response | S-learner | T-learner | X-learner |
 |---|---|---|---|---|
-| Baseline (5pp effect, balanced arms) | 0.27 | 0.70 | 0.64 | **0.79** |
-| Constant effect for everyone | −0.12 | 0.84 | 0.24 | 0.38 |
-| Unbalanced arms (15% treated) | −0.04 | 0.49 | 0.46 | **0.52** |
-| 25% sleeping dogs | 0.00 | **0.43** | 0.28 | 0.23 |
-| Small effect (1pp) | 0.29 | 0.01 | 1.07 | 1.35 |
+| Baseline (5pp effect, balanced arms) | 0.26 | 0.66 | 0.56 | 0.69 |
+| Constant effect for everyone | 0.52 | 0.40 | 0.61 | 1.00 |
+| Unbalanced arms (15% treated) | 0.02 | **0.60** | 0.42 | 0.43 |
+| 25% sleeping dogs | 0.04 | 0.31 | 0.19 | 0.24 |
+| Small effect (1pp) | 0.28 | 0.15 | 0.52 | 0.64 |
+
+The ratios say how good each ranking is, not whether two learners differ.
+For that, the table below takes the difference in raw Qini area between two
+learners scored on the same population and test set, averages it over the
+20 seeds, and gives a 95% interval. Raw areas are used so that nothing is
+divided by an oracle area that can sit near zero. It covers the three
+scenarios where anything is measurable; the other two are nulls, explained
+below.
+
+| Scenario | Comparison | Mean difference | Interval | Seeds ahead |
+|---|---|---|---|---|
+| Baseline | T − S | −4.2 | ±4.8 | 7 of 20 |
+| Baseline | X − S | 1.4 | ±3.7 | 12 of 20 |
+| Baseline | X − T | 5.6 | ±3.2 | 14 of 20 |
+| Unbalanced arms | T − S | −2.3 | ±1.9 | 6 of 20 |
+| Unbalanced arms | X − S | −2.2 | ±1.6 | 5 of 20 |
+| Unbalanced arms | X − T | 0.1 | ±1.4 | 11 of 20 |
+| Sleeping dogs | T − S | −6.0 | ±4.3 | 6 of 20 |
+| Sleeping dogs | X − S | −3.7 | ±4.6 | 6 of 20 |
+| Sleeping dogs | X − T | 2.3 | ±2.6 | 14 of 20 |
 
 Reading these honestly:
 
-**The response model is worse than useless for targeting.** In three of five
-scenarios its Qini area is at or below zero, meaning targeting its top-ranked
-customers captures no more incremental conversions than targeting at random,
-and sometimes fewer. It ranks people by baseline conversion probability,
-which is exactly the group that would have converted anyway.
+**Every uplift learner beats the response model, but not because the
+response model scores zero.** In the three measurable scenarios each uplift
+learner captures more incremental conversions than the response model, and
+all 9 of those paired intervals exclude zero. The response model's ratio is
+still positive, which needs explaining, because the features that drive
+conversion and the features that drive the effect are disjoint by
+construction. The cause is how it is fitted: it learns from everyone's
+outcomes and ignores treatment, so the treated customers' outcomes leak
+part of the effect into it. The benchmark tests this with a diagnostic:
+the same model fitted on the control arm alone, which never sees a treated
+outcome. It is not a targeting candidate, so it is left out of the tables
+above and of the bold rule.
 
-**The X-learner leads where theory says it should**, on the baseline and with
-unbalanced arms, but the margin over the S-learner on unbalanced arms is 0.03,
-well inside seed-to-seed variation. Three seeds cannot support a claim that
-one beats the other there.
+| Scenario | Control-only ratio | Response minus control-only | Interval | Seeds ahead |
+|---|---|---|---|---|
+| Baseline | −0.03 | 12.2 | ±2.0 | 20 of 20 |
+| Unbalanced arms | −0.07 | 1.0 | ±0.5 | 16 of 20 |
+| Sleeping dogs | −0.03 | 3.9 | ±2.0 | 17 of 20 |
 
-**The S-learner is not the weak baseline it is usually described as.** It wins
-on three of the five scenarios and has the lowest PEHE throughout. Its
-reputation comes from regularised linear models dropping the treatment term;
-with gradient boosting over a 5-percentage-point effect, that failure mode
-does not appear.
+Without the treated outcomes the ratio falls slightly below zero in all 3
+scenarios, and all 3 gaps to the ordinary response model have intervals
+above zero. The gap, in raw Qini area as in the comparison table, is
+largest on the baseline, where half are treated, and smallest when only
+15% are treated, as a leak through the treated outcomes predicts. Ranking
+purely on likelihood to convert captures nothing here; what the response
+model gets, it gets through the leak.
 
-**The small-effect row is a null result, not a win.** Ratios above 1.0 are not
-a learner beating the oracle. With a 1-percentage-point effect the oracle's
-own Qini area is 4.7 incremental conversions against a sampling standard
-deviation of roughly 7, so the denominator is smaller than the noise and every
-ratio in that row is division by noise. The correct conclusion is that at this
-effect size and sample size nothing is measurable, and the normalised
-coefficient should not be reported at all. Raw areas and a power calculation
-are the honest output.
+**The X-learner does not lead where theory says it should.** It is designed
+for unbalanced arms, and there it trails the S-learner with an interval
+that excludes zero. On the baseline it beats the T-learner but is
+indistinguishable from the S-learner. Three seeds had put it ahead on the
+baseline; 20 seeds do not support that, which is the case for
+running them.
 
-Full per-seed numbers are in `results/synthetic_results.csv`.
+**The S-learner is not the weak baseline it is usually described as.** It
+has the lowest PEHE in every scenario, beats both other learners on
+unbalanced arms, and beats the T-learner with sleeping dogs. Its reputation
+comes from regularised linear models dropping the treatment term; with
+gradient boosting over a 5-percentage-point effect, that failure mode does
+not appear.
+
+**The small-effect row is a null result.** With a 1-percentage-point effect
+the oracle's own Qini area averages 8.5 incremental conversions per
+experiment, with a standard deviation of 8.4 across seeds, so in any one
+experiment the denominator is no larger than the noise and every ratio in
+that row is division by noise. The 20 seeds together amount to 400,000
+individuals, which is why the pooled ratios look tidier than any single
+experiment could; they do not show that a 20,000-person experiment can
+measure this effect. One of its six paired intervals excludes zero, but
+across all 30 learner-against-learner intervals about 1.5 would do so by
+chance at 95%.
+
+**The constant-effect row is a null by construction.** When everyone's
+effect is the same there is nothing to rank, so even the oracle's area is
+noise: it averages 2.1 with a standard deviation of 11.5. The X-learner's
+apparent perfect score there means nothing, and neither does any other
+cell in that row.
+
+Full per-seed numbers are in `results/synthetic_results.csv`, the paired
+comparisons for every scenario in `results/synthetic_comparisons.csv`, and
+the control-only gap for every scenario in `results/synthetic_leak.csv`.
 
 ## Results on Hillstrom
 
@@ -121,20 +178,18 @@ last count leans one way, but the splits reuse the same customers, so they
 are not independent results and the lean is not evidence that one learner
 is better.
 
-**The response model's Qini area is positive here, unlike on synthetic
-data.** It is above zero on all 20 splits, where on synthetic data it sat
-at or below zero in three of the five scenarios. The difference is in how
-the data was built. The synthetic generator makes the features that drive
-conversion disjoint from the features that drive the effect, by
-construction: an adversarial setting in which ranking by likelihood to
-convert carries no information about who the treatment changes. Real
-customers have no such wall, and the people likeliest to visit anyway are
-plausibly also among those an email moves, so ranking by response picks up
-some uplift by accident. That is a plausible reading, not a tested one,
-since the real data cannot show which features drive the effect. The
-response model still captures the fewest incremental visits of any ranking,
-and the synthetic result is the warning that the overlap it relies on
-cannot be counted on.
+**The response model's Qini area is positive here, and the leak accounts
+for it.** It is above zero on all 20 splits. As on synthetic data, the
+response model learns from everyone's outcomes and ignores treatment, so
+with half the customers emailed, the treated customers' outcomes leak part
+of the effect into it. The same diagnostic tests this: fitted on the
+control arm alone, the model's Qini area runs from −19.1 to 11.2 across
+splits and is above zero on only 8 of the 20, while the ordinary response
+model is ahead of it on all 20, by 18.3 on average. Ranking by likelihood
+to visit without an email does no better than random targeting, so the
+other possible explanation, that the customers likeliest to visit anyway
+are also those an email moves, finds no support here. The response model
+still captures the fewest incremental visits of any ranking in the table.
 
 **Profit ranks the learners differently from Qini.** The T-learner has the
 highest mean profit of the three while trailing the S-learner on Qini in
@@ -160,9 +215,9 @@ compare with each other and with random targeting. Whether any learner
 estimates individual effects accurately cannot be checked here. That is the
 question the synthetic benchmark exists to answer.
 
-Per-split numbers are in `results/hillstrom_results.csv`, the ranges in
-`results/hillstrom_stability.csv` and the A/B result in
-`results/hillstrom_ate.csv`.
+Per-split numbers are in `results/hillstrom_results.csv`, the ranges
+(including the control-only diagnostic) in `results/hillstrom_stability.csv`
+and the A/B result in `results/hillstrom_ate.csv`.
 
 ## Running it
 
@@ -172,7 +227,7 @@ so the declared floor is tested rather than assumed.
 ```bash
 python3 -m venv .venv && source .venv/bin/activate
 pip install -e ".[dev]"
-pytest                          # 117 tests
+pytest                          # 143 tests
 python scripts/run_synthetic.py # the table above
 python scripts/run_hillstrom.py # the Hillstrom section
 ```

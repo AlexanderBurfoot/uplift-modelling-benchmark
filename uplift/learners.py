@@ -21,7 +21,7 @@ from sklearn.ensemble import (
     HistGradientBoostingRegressor,
 )
 
-__all__ = ["SLearner", "TLearner", "XLearner", "ResponseModel"]
+__all__ = ["SLearner", "TLearner", "XLearner", "ResponseModel", "ControlResponseModel"]
 
 
 def _default_classifier():
@@ -98,6 +98,25 @@ class ResponseModel(BaseLearner):
 
     def predict_uplift(self, X) -> np.ndarray:
         return _positive_proba(self.model_, _as_array(X))
+
+
+class ControlResponseModel(ResponseModel):
+    """A response model fitted on the control arm only: predicts P(Y=1|T=0).
+
+    A diagnostic, not a targeting candidate. The ordinary response model is
+    fitted on both arms, so its target mixes in the treated outcomes and with
+    them some of the treatment effect. This one never sees a treated outcome,
+    so the gap between the two measures how much of the response model's
+    Qini area comes from that leak.
+    """
+
+    name = "control-only response"
+
+    def fit(self, X, treatment, y):
+        X, treatment, y = self._check(X, treatment, y)
+        control = treatment == 0
+        self.model_ = clone(self.model).fit(X[control], y[control])
+        return self
 
 
 class SLearner(BaseLearner):
@@ -200,3 +219,6 @@ class XLearner(BaseLearner):
 LEARNERS = {
     cls.name: cls for cls in (ResponseModel, SLearner, TLearner, XLearner)
 }
+
+# Fitted and scored alongside the learners but never compared with them.
+DIAGNOSTICS = {ControlResponseModel.name: ControlResponseModel}

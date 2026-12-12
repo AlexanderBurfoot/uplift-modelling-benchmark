@@ -16,15 +16,19 @@ from scripts.run_hillstrom import (
     ate_summary,
     average_effect,
     evaluate,
+    leak_difference,
     paired_differences,
     summarise,
     write_outputs,
 )
 from uplift.dgp import DGPConfig, feature_columns, generate
-from uplift.learners import LEARNERS
+from uplift.learners import DIAGNOSTICS, LEARNERS, ControlResponseModel
 
+# Response minus its control-only version is 2, 6 and 4: mean 4, SD 2.
+CONTROL_ONLY = ControlResponseModel.name
 QINI_BY_SPLIT = {
     "response": [10.0, 20.0, 30.0],
+    CONTROL_ONLY: [8.0, 14.0, 26.0],
     "s-learner": [50.0, 40.0, 60.0],
     "x-learner": [52.0, 39.0, 65.0],
     UNRANKED: [math.nan, math.nan, math.nan],
@@ -109,6 +113,26 @@ def test_the_unranked_row_is_not_compared_as_a_learner(results):
     assert not any(UNRANKED in comparison for comparison in comparisons)
 
 
+def test_the_control_only_diagnostic_is_not_compared_as_a_learner(results):
+    comparisons = paired_differences(results).index
+    assert not any(CONTROL_ONLY in comparison for comparison in comparisons)
+
+
+def test_leak_is_response_minus_control_only_split_by_split(results):
+    leak = leak_difference(results)
+    assert list(leak.index) == [f"response minus {CONTROL_ONLY}"]
+    row = leak.iloc[0]
+    assert row["mean_difference"] == pytest.approx(4.0)
+    assert row["sd_difference"] == pytest.approx(2.0)
+    assert row["splits_ahead"] == row["splits"] == 3
+
+
+def test_the_control_only_diagnostic_is_summarised_like_a_learner(results):
+    control_only = summarise(results).loc[CONTROL_ONLY]
+    assert control_only["depth"] == TARGET_FRACTION
+    assert control_only["qini_auc_mean"] == pytest.approx(16.0)
+
+
 def test_average_effect_is_the_difference_in_outcome_rates(two_arm_frame):
     effect, half_width = average_effect(two_arm_frame)
     assert effect == pytest.approx(0.5)
@@ -131,7 +155,7 @@ def test_every_learner_gets_a_real_qini_and_only_the_unranked_row_is_nan():
     rows = pd.DataFrame(evaluate(frame, feature_columns(frame), seed=0))
 
     learners = rows[rows["learner"] != UNRANKED]
-    assert set(learners["learner"]) == set(LEARNERS)
+    assert set(learners["learner"]) == set(LEARNERS) | set(DIAGNOSTICS)
     assert learners["qini_auc"].notna().all()
     assert (learners["depth"] == TARGET_FRACTION).all()
 

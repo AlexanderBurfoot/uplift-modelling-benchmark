@@ -14,7 +14,7 @@ bad()     { printf '  FAIL  %s\n' "$1"; fail=$((fail + 1)); }
 note()    { printf '  note  %s\n' "$1"; }
 
 section "tests"
-if python3 -m pytest -q >/tmp/pytest.log 2>&1; then
+if python3 -m pytest >/tmp/pytest.log 2>&1; then
   ok "$(tail -1 /tmp/pytest.log)"
 else
   bad "pytest failed; see /tmp/pytest.log"

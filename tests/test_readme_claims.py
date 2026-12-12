@@ -9,19 +9,15 @@ import shutil
 import pandas as pd
 import pytest
 
-from scripts.check_readme_claims import (
-    README,
-    RESULTS,
-    check_hillstrom,
-    check_synthetic,
-    within_tolerance,
-)
+from scripts import readme_hillstrom, readme_synthetic
+from scripts.readme_common import README, RESULTS, within_tolerance
+from scripts.readme_hillstrom import check_hillstrom
+from scripts.readme_synthetic import check_synthetic
 
-HILLSTROM_FILES = [
-    "hillstrom_results.csv",
-    "hillstrom_stability.csv",
-    "hillstrom_ate.csv",
-]
+
+def copy_results(names: list[str], destination):
+    for name in names:
+        shutil.copy(RESULTS / name, destination / name)
 
 
 @pytest.fixture
@@ -76,11 +72,79 @@ def test_a_dash_where_a_number_is_due_is_caught(readme):
 
 
 def test_a_stale_stability_file_is_caught(readme, tmp_path):
-    for name in HILLSTROM_FILES:
-        shutil.copy(RESULTS / name, tmp_path / name)
+    copy_results(readme_hillstrom.FILES, tmp_path)
     stability = pd.read_csv(tmp_path / "hillstrom_stability.csv")
     stability.loc[0, "qini_auc_max"] += 1
     stability.to_csv(tmp_path / "hillstrom_stability.csv", index=False)
 
     failures, _ = check_hillstrom(readme, tmp_path)
     assert any("stale" in failure for failure in failures)
+
+
+def test_a_changed_synthetic_prose_number_is_caught(readme):
+    altered = readme.replace("averages 8.5 incremental", "averages 4.7 incremental")
+    assert altered != readme
+    failures, _ = check_synthetic(altered)
+    assert any("4.7" in failure for failure in failures)
+
+
+def test_an_unearned_bold_is_caught(readme):
+    altered = readme.replace(
+        "| 0.26 | 0.66 | 0.56 | 0.69 |", "| 0.26 | 0.66 | 0.56 | **0.69** |"
+    )
+    assert altered != readme
+    failures, _ = check_synthetic(altered)
+    assert any("bold" in failure for failure in failures)
+
+
+def test_a_missing_bold_is_caught(readme):
+    altered = readme.replace("**0.60**", "0.60")
+    assert altered != readme
+    failures, _ = check_synthetic(altered)
+    assert any("not bold" in failure for failure in failures)
+
+
+def test_a_changed_comparison_cell_is_caught(readme):
+    altered = readme.replace(
+        "| X − S | −2.2 | ±1.6 | 5 of 20 |", "| X − S | −2.2 | ±1.6 | 9 of 20 |"
+    )
+    assert altered != readme
+    assert check_synthetic(altered)[0]
+
+
+def test_a_stale_comparisons_file_is_caught(readme, tmp_path):
+    copy_results(readme_synthetic.FILES, tmp_path)
+    comparisons = pd.read_csv(tmp_path / "synthetic_comparisons.csv")
+    comparisons.loc[0, "mean_difference"] += 1
+    comparisons.to_csv(tmp_path / "synthetic_comparisons.csv", index=False)
+
+    failures, _ = check_synthetic(readme, tmp_path)
+    assert any("stale" in failure for failure in failures)
+
+
+def test_a_changed_leak_table_cell_is_caught(readme):
+    altered = readme.replace(
+        "| Baseline | −0.03 | 12.2 | ±2.0 |", "| Baseline | −0.03 | 14.2 | ±2.0 |"
+    )
+    assert altered != readme
+    failures, _ = check_synthetic(altered)
+    assert any("leak baseline" in failure for failure in failures)
+
+
+def test_a_stale_leak_file_is_caught(readme, tmp_path):
+    copy_results(readme_synthetic.FILES, tmp_path)
+    leak = pd.read_csv(tmp_path / "synthetic_leak.csv")
+    leak.loc[0, "ci95_half_width"] += 1
+    leak.to_csv(tmp_path / "synthetic_leak.csv", index=False)
+
+    failures, _ = check_synthetic(readme, tmp_path)
+    assert any("synthetic_leak.csv is stale" in failure for failure in failures)
+
+
+def test_a_changed_control_only_prose_number_is_caught(readme):
+    altered = readme.replace(
+        "above zero on only 8 of the 20", "above zero on only 3 of the 20"
+    )
+    assert altered != readme
+    failures, _ = check_hillstrom(altered)
+    assert any("only 3 of the 20" in failure for failure in failures)
