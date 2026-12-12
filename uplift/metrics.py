@@ -140,13 +140,17 @@ def effect_correlation(true_tau, predicted_tau, method: str = "spearman") -> flo
     """Correlation between true and predicted individual effects.
 
     Spearman by default: targeting depends on ordering, not calibration.
+    NaN when either input is constant, since a correlation with a constant
+    is undefined; returned directly rather than through a library warning.
     """
+    if method not in ("spearman", "pearson"):
+        raise ValueError("method must be 'spearman' or 'pearson'")
     true_tau = np.asarray(true_tau, dtype=float).ravel()
     predicted_tau = np.asarray(predicted_tau, dtype=float).ravel()
+    if np.ptp(true_tau) == 0 or np.ptp(predicted_tau) == 0:
+        return float("nan")
     if method == "spearman":
         from scipy.stats import spearmanr
 
         return float(spearmanr(true_tau, predicted_tau).statistic)
-    if method == "pearson":
-        return float(np.corrcoef(true_tau, predicted_tau)[0, 1])
-    raise ValueError("method must be 'spearman' or 'pearson'")
+    return float(np.corrcoef(true_tau, predicted_tau)[0, 1])

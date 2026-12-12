@@ -224,6 +224,119 @@ README now says that.
 Results must be regenerated with `.venv/bin/python`. The system interpreter
 has a different scikit-learn, which shifts every fitted model's numbers by
 several points; the README check cannot catch this because it never refits.
+Superseded by "Result runs held to a lock file" below, which enforces it.
+
+## 2026-12-12 — Result runs held to a lock file
+
+`pyproject.toml` sets minimum versions, which is right for a package but
+let a rerun under a different scikit-learn shift every result without any
+check noticing. `requirements-results.txt` now pins the runtime libraries
+and their dependencies exactly, to the versions that produced the committed
+results.
+
+A mismatch stops a run; it does not warn. Both run scripts check the
+installed versions against the lock before fitting anything and exit with
+the list of differences and the command that fixes them. A warning would
+have scrolled past, and the fix is one install. To upgrade, the lock is
+edited first and every script rerun.
+
+Each run writes `results/<dataset>_environment.csv` with the package
+versions, Python and the platform: one per script, so rerunning one
+dataset cannot leave a shared record claiming both. The README check
+fails if a record differs from the lock, so CI catches a lock changed
+without regenerating the results.
+
+Python and the platform are recorded, not enforced. Results are
+regenerated on Windows, macOS and Linux alike, and gradient boosting may
+differ in the last digits between them; enforcing the platform would let
+only one machine ever regenerate the results. Whether results match across
+platforms is untested.
+
+CI still installs from `pyproject.toml`, not the lock: its job is to prove
+the package works across Python 3.10 to 3.14, and the lock's numpy and scipy
+need Python 3.12 or later. It never refits, so the lock would not change
+what it checks. A CI job that regenerates the results under the lock
+remains possible.
+
+## 2026-12-12 — A constant effect is exactly constant, and its ratio undefined
+
+The generator recomputed `tau = p1 - p0` for every row to record the
+effect after clipping. For rows that were never clipped that adds rounding
+noise, so the constant-effect scenario held 6 values about 1e-17 apart, and
+the oracle ranked on them. Its Spearman was hard-coded to 1.0 and the
+learners' Spearman measured correlation with the rounding. `tau` is now
+recomputed only where clipping moved `p1`, so a constant effect is one
+value. `p1` is unchanged, so every outcome and fitted model is too:
+regenerating left every learner's Qini area, the comparisons and the leak
+file bit-for-bit identical, and moved only oracle-based numbers.
+
+With no ordering, `effect_correlation` returns NaN directly instead of
+through a scipy warning, and the oracle's Spearman is computed, so it is
+NaN there as well. `summarise` returns a NaN ratio where the oracle's
+Spearman is NaN on every seed: its area is then zero by construction, and
+dividing by the observed noise gave ratios of 6 to 12. The README shows a
+dash, which the checker accepts only against NaN. The rule is no ordering,
+not low signal: the small-effect oracle has a real if noisy gain, so its
+ratios stay, reported as a null in the prose as before. The row stays in
+the table because the scenario was run and its result, that no learner can
+be told apart from another, is reported from the raw areas.
+
+## 2026-12-12 — Learner comparisons Holm-corrected as one family of 30
+
+The README picked its findings by scanning 30 paired intervals at once,
+and said itself that about 1.5 would exclude zero by chance. Each paired
+difference now gets a t-test p-value, and `p_holm` in
+`results/synthetic_comparisons.csv` is Holm-corrected across all 30
+learner-against-learner comparisons in all five scenarios. A difference is
+claimed, and a cell bolded, only where the corrected value is below 0.05.
+This supersedes the bold rule in the 2026-12-11 entry above.
+
+One family of 30 was chosen over one family per scenario. The findings
+are drawn from all scenarios together, so correcting per scenario would
+hold each row to 5% but let the chance of a false claim somewhere in the
+README rise towards a quarter. The null scenarios stay in the family:
+any positive there is false by construction, which is exactly the risk
+being counted. The leak comparisons answer a separate question and form
+their own family of five.
+
+What it removed: the S-learner's bold on unbalanced arms (corrected p 0.21
+and 0.38 against X and T), its lead over T with sleeping dogs (0.19), and
+the T- and X-learners' leads over the response model with sleeping dogs
+(0.31 and 0.11). What survives: X over T on the baseline (0.03), seven of
+the nine uplift-against-response gaps, and every leak gap in the three
+measurable scenarios. The removed findings may be real; 20 seeds cannot
+show it once 30 comparisons were looked at. Running more seeds, not
+shrinking the family, is the way to test them.
+
+The power analysis does not apply the correction: it asks about one
+pre-specified gap at a time.
+
+## 2026-12-12 — Power analysis judged per experiment, at 80% power
+
+`scripts/run_power.py` reruns the baseline and small-effect scenarios at
+5,000, 20,000, 80,000, 320,000 and 1,280,000 people over the same 20
+seeds. Its rows at 20,000 reproduce the main run exactly, and a test
+holds them to it.
+
+The question is how many customers one experiment needs, so a gap counts
+as detectable when one experiment would find it with 80% power in a
+two-sided 5% test: its mean at least 2.8 per-experiment standard
+deviations from zero. The 20-seed interval was rejected as the headline:
+it describes 20 pooled experiments, and it narrows with the number of
+seeds as well as with size. It is kept in `results/power_summary.csv`.
+
+Qini area counts conversions on the test set and grows with size, so
+areas are given per 1,000 test customers. On that scale the spread
+shrinks roughly as one over the square root of size.
+
+The required size is projected as well as observed. The projection holds
+for gaps against random, which barely move with size, but not for gaps
+between learners, which shrink as every learner improves with more
+training data. Those are reported as observed at each size only.
+
+1,280,000 was added because at 1pp nothing but the oracle is detectable at
+320,000, which would have left every learner row reading "more than
+320,000".
 
 ## Open
 
@@ -232,5 +345,5 @@ several points; the README check cannot catch this because it never refits.
 - Tick Size Pilot (randomised US equity tick-size experiment, 2016-2018) as a
   second real dataset. Assignment data is a single free file from FINRA;
   outcome data is the open question, and delisted tickers are the risk.
-- Power analysis via subsampling: shrink the sample and show where the
-  measurable effect size floor sits.
+- Power analysis on Hillstrom by subsampling below 42,693. The synthetic
+  power analysis is done; see above. Its findings are not yet in the README.

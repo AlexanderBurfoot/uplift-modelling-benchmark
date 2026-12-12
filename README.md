@@ -37,14 +37,16 @@ where it misleads is the most useful single result below.
 seed draws a fresh population as well as a fresh split, so the seeds are
 independent repetitions of the experiment. `qini_vs_oracle` is Qini area as
 a fraction of the area achieved by ranking on the true effect, so 1.0 is
-perfect ranking and 0 is no better than random. Bold marks a learner whose
-paired interval against every other learner excludes zero.
+perfect ranking and 0 is no better than random. Bold would mark a learner
+that beats every other learner in its row after the Holm correction
+explained below; at this sample size none does. A dash marks a ratio that
+does not exist, because the oracle has nothing to rank.
 
 | Scenario | Response | S-learner | T-learner | X-learner |
 |---|---|---|---|---|
 | Baseline (5pp effect, balanced arms) | 0.26 | 0.66 | 0.56 | 0.69 |
-| Constant effect for everyone | 0.52 | 0.40 | 0.61 | 1.00 |
-| Unbalanced arms (15% treated) | 0.02 | **0.60** | 0.42 | 0.43 |
+| Constant effect for everyone | — | — | — | — |
+| Unbalanced arms (15% treated) | 0.02 | 0.60 | 0.42 | 0.43 |
 | 25% sleeping dogs | 0.04 | 0.31 | 0.19 | 0.24 |
 | Small effect (1pp) | 0.28 | 0.15 | 0.52 | 0.64 |
 
@@ -56,24 +58,32 @@ divided by an oracle area that can sit near zero. It covers the three
 scenarios where anything is measurable; the other two are nulls, explained
 below.
 
-| Scenario | Comparison | Mean difference | Interval | Seeds ahead |
-|---|---|---|---|---|
-| Baseline | T − S | −4.2 | ±4.8 | 7 of 20 |
-| Baseline | X − S | 1.4 | ±3.7 | 12 of 20 |
-| Baseline | X − T | 5.6 | ±3.2 | 14 of 20 |
-| Unbalanced arms | T − S | −2.3 | ±1.9 | 6 of 20 |
-| Unbalanced arms | X − S | −2.2 | ±1.6 | 5 of 20 |
-| Unbalanced arms | X − T | 0.1 | ±1.4 | 11 of 20 |
-| Sleeping dogs | T − S | −6.0 | ±4.3 | 6 of 20 |
-| Sleeping dogs | X − S | −3.7 | ±4.6 | 6 of 20 |
-| Sleeping dogs | X − T | 2.3 | ±2.6 | 14 of 20 |
+Each difference also gets a paired t-test, and its p-value is
+Holm-corrected across all 30 learner-against-learner comparisons in the 5
+scenarios together, because the findings below are picked from all of them
+at once. Uncorrected, about 1.5 of the 30 would fall below 5% by chance.
+The last column is the corrected p-value, and a difference is claimed only
+where it is below 0.05.
+
+| Scenario | Comparison | Mean difference | Interval | Seeds ahead | Holm p |
+|---|---|---|---|---|---|
+| Baseline | T − S | −4.2 | ±4.8 | 7 of 20 | 1.00 |
+| Baseline | X − S | 1.4 | ±3.7 | 12 of 20 | 1.00 |
+| Baseline | X − T | 5.6 | ±3.2 | 14 of 20 | 0.03 |
+| Unbalanced arms | T − S | −2.3 | ±1.9 | 6 of 20 | 0.38 |
+| Unbalanced arms | X − S | −2.2 | ±1.6 | 5 of 20 | 0.21 |
+| Unbalanced arms | X − T | 0.1 | ±1.4 | 11 of 20 | 1.00 |
+| Sleeping dogs | T − S | −6.0 | ±4.3 | 6 of 20 | 0.19 |
+| Sleeping dogs | X − S | −3.7 | ±4.6 | 6 of 20 | 1.00 |
+| Sleeping dogs | X − T | 2.3 | ±2.6 | 14 of 20 | 1.00 |
 
 Reading these honestly:
 
-**Every uplift learner beats the response model, but not because the
+**The uplift learners beat the response model, but not because the
 response model scores zero.** In the three measurable scenarios each uplift
-learner captures more incremental conversions than the response model, and
-all 9 of those paired intervals exclude zero. The response model's ratio is
+learner captures more incremental conversions than the response model on
+average, and 7 of those 9 differences survive the Holm correction; the T-
+and X-learners' leads with sleeping dogs are the two that do not. The response model's ratio is
 still positive, which needs explaining, because the features that drive
 conversion and the features that drive the effect are disjoint by
 construction. The cause is how it is fitted: it learns from everyone's
@@ -90,23 +100,25 @@ above and of the bold rule.
 | Sleeping dogs | −0.03 | 3.9 | ±2.0 | 17 of 20 |
 
 Without the treated outcomes the ratio falls slightly below zero in all 3
-scenarios, and all 3 gaps to the ordinary response model have intervals
-above zero. The gap, in raw Qini area as in the comparison table, is
+scenarios, and all 3 gaps to the ordinary response model stay above zero
+after a Holm correction across the leak comparisons. The gap, in raw Qini area as in the comparison table, is
 largest on the baseline, where half are treated, and smallest when only
 15% are treated, as a leak through the treated outcomes predicts. Ranking
 purely on likelihood to convert captures nothing here; what the response
 model gets, it gets through the leak.
 
 **The X-learner does not lead where theory says it should.** It is designed
-for unbalanced arms, and there it trails the S-learner with an interval
-that excludes zero. On the baseline it beats the T-learner but is
-indistinguishable from the S-learner. Three seeds had put it ahead on the
+for unbalanced arms, and there it trails the S-learner on average, though
+that gap does not survive the Holm correction. On the baseline it beats the
+T-learner, the only gap between two uplift learners that survives the
+correction in any scenario, and is indistinguishable from the S-learner. Three seeds had put it ahead on the
 baseline; 20 seeds do not support that, which is the case for
 running them.
 
 **The S-learner is not the weak baseline it is usually described as.** It
-has the lowest PEHE in every scenario, beats both other learners on
-unbalanced arms, and beats the T-learner with sleeping dogs. Its reputation
+has the lowest PEHE in every scenario, and the highest mean Qini area of
+the three uplift learners on unbalanced arms and with sleeping dogs, though
+none of those leads survives the Holm correction. Its reputation
 comes from regularised linear models dropping the treatment term; with
 gradient boosting over a 5-percentage-point effect, that failure mode does
 not appear.
@@ -118,15 +130,16 @@ experiment the denominator is no larger than the noise and every ratio in
 that row is division by noise. The 20 seeds together amount to 400,000
 individuals, which is why the pooled ratios look tidier than any single
 experiment could; they do not show that a 20,000-person experiment can
-measure this effect. One of its six paired intervals excludes zero, but
-across all 30 learner-against-learner intervals about 1.5 would do so by
-chance at 95%.
+measure this effect. One of its six paired intervals excludes zero on its
+own, and it does not survive the Holm correction.
 
 **The constant-effect row is a null by construction.** When everyone's
-effect is the same there is nothing to rank, so even the oracle's area is
-noise: it averages 2.1 with a standard deviation of 11.5. The X-learner's
-apparent perfect score there means nothing, and neither does any other
-cell in that row.
+effect is the same there is nothing to rank: every ordering captures the
+same gain, so the oracle's Qini area is zero in expectation and what is
+observed is noise. It averages 0.2 with a standard deviation of 6.4. A
+ratio against that would measure the noise, so the table shows none. The
+raw areas say the same: all 6 of this scenario's paired intervals between
+learners span zero.
 
 Full per-seed numbers are in `results/synthetic_results.csv`, the paired
 comparisons for every scenario in `results/synthetic_comparisons.csv`, and
@@ -227,13 +240,29 @@ so the declared floor is tested rather than assumed.
 ```bash
 python3 -m venv .venv && source .venv/bin/activate
 pip install -e ".[dev]"
-pytest                          # 143 tests
-python scripts/run_synthetic.py # the table above
-python scripts/run_hillstrom.py # the Hillstrom section
+pytest                          # 187 tests
 ```
 
 The editable install matters: the tests import `uplift`, and bare `pytest`
 without it will fail at collection.
+
+Regenerating the results needs the exact library versions they were
+produced with, because a different scikit-learn fits different models and
+shifts every number. The run scripts stop until the installed versions
+match `requirements-results.txt`:
+
+```bash
+pip install -r requirements-results.txt
+python scripts/run_synthetic.py # the synthetic section
+python scripts/run_hillstrom.py # the Hillstrom section
+```
+
+The lock needs Python 3.12 or later, because its numpy and scipy do; it
+was produced on 3.14. Each run records the library versions, Python and
+operating system in `results/*_environment.csv`, and the README check fails
+if those records stop matching the lock. Python and the operating system
+are recorded but not enforced, so results can be regenerated on Windows,
+macOS or Linux; whether they then match to the last digit is untested.
 
 Hillstrom downloads on first run to `data/raw` and is not committed.
 

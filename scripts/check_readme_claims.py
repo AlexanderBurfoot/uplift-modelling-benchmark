@@ -11,6 +11,10 @@ In both sections every number must be accounted for: a number that no check
 covers is itself a failure, so new prose cannot slip past. The checks live
 in readme_synthetic.py and readme_hillstrom.py.
 
+It also requires each results environment record to match
+requirements-results.txt, so a lock changed without regenerating the
+results fails here.
+
 Exits non-zero on any mismatch, so it can gate a push.
 
     python scripts/check_readme_claims.py
@@ -23,7 +27,8 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
-from scripts.readme_common import README  # noqa: E402
+from scripts.pinned_environment import LOCK, RECORDS, check_records  # noqa: E402
+from scripts.readme_common import README, RESULTS  # noqa: E402
 from scripts.readme_hillstrom import check_hillstrom  # noqa: E402
 from scripts.readme_synthetic import check_synthetic  # noqa: E402
 
@@ -38,6 +43,11 @@ def main() -> int:
         failures += found
         if not found:
             print(f"  README {name} section matches results ({checked} numbers checked)")
+
+    found = check_records(RESULTS)
+    failures += found
+    if not found:
+        print(f"  results produced under {LOCK.name} ({len(RECORDS)} records checked)")
 
     for failure in failures:
         print(f"FAIL  {failure}")

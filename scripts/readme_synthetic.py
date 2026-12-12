@@ -1,7 +1,9 @@
 """Check the README's synthetic section against the synthetic results.
 
 The ratio table is compared with the summary recomputed from
-results/synthetic_results.csv, including which cells are bold. The
+results/synthetic_results.csv, including which cells are bold: a learner is
+bold when it beats every other learner in its scenario after the Holm
+correction, which runs over all scenarios' comparisons together. The
 comparison table, the leak table and every prose number are compared with
 results/synthetic_comparisons.csv, results/synthetic_leak.csv and the
 per-seed results.
@@ -29,6 +31,7 @@ from scripts.run_synthetic import (
     ORACLE,
     POPULATION,
     SCENARIOS,
+    SIGNIFICANCE,
     TRAIN_FRACTION,
     leak_comparisons,
     paired_comparisons,
@@ -73,15 +76,22 @@ def interval_sign(row: pd.Series) -> int:
     return 1 if lower > 0 else -1 if upper < 0 else 0
 
 
+def holm_sign(row: pd.Series) -> int:
+    """+1 or -1 by direction if the difference survives the Holm correction, else 0."""
+    if row["p_holm"] >= SIGNIFICANCE:
+        return 0
+    return 1 if row["mean_difference"] > 0 else -1
+
+
 def leads_every_comparison(
     comparisons: pd.DataFrame, scenario: str, learner: str
 ) -> bool:
-    """Whether every paired interval involving ``learner`` excludes zero in its favour."""
+    """Whether ``learner`` wins every comparison it is in, after the Holm correction."""
     for comparison, row in comparisons.loc[scenario].iterrows():
         later, _, earlier = comparison.partition(" minus ")
-        if learner == later and interval_sign(row) != 1:
+        if learner == later and holm_sign(row) != 1:
             return False
-        if learner == earlier and interval_sign(row) != -1:
+        if learner == earlier and holm_sign(row) != -1:
             return False
     return True
 
@@ -109,7 +119,7 @@ def check_ratio_table(
             bold = cell.startswith("**")
             if bold != leads_every_comparison(comparisons, scenario, learner):
                 state = "bold" if bold else "not bold"
-                failures.append(f"{where}: README has it {state}, the intervals disagree")
+                failures.append(f"{where}: README has it {state}, Holm disagrees")
     return failures, len(claimed) * len(RATIO_COLUMNS)
 
 
@@ -140,11 +150,12 @@ def check_comparison_table(
     failures, checked, seen = [], 0, set()
     for cells in rows:
         key = (COMPARISON_SCENARIOS.get(cells[0]), COMPARISON_LABELS.get(cells[1]))
-        if None in key or len(cells) != 5:
+        if None in key or len(cells) != 6:
             failures.append(f"synthetic comparison row not recognised: {cells[:2]}")
             continue
         seen.add(key)
-        expected = interval_cells(comparisons.loc[key])
+        row = comparisons.loc[key]
+        expected = [*interval_cells(row), [row["p_holm"]]]
         found, count = compare_cells(f"synthetic {key}", cells[2:], expected, 3)
         failures, checked = failures + found, checked + count
     wanted = {
@@ -223,10 +234,15 @@ def design_claims(seeds: int, comparisons: pd.DataFrame) -> list[Claim]:
         (r"amount to (\d[\d,]*) individuals", [POPULATION * seeds]),
         (r"(\d[\d,]*)-person experiment", [POPULATION]),
         (
-            r"across all (\d+) learner-against-learner intervals about (\d\.\d) "
-            r"would do so by chance at (\d+)%",
-            [len(comparisons), len(comparisons) * (1 - CONFIDENCE), CONFIDENCE * PERCENT],
+            r"Holm-corrected across all (\d+) learner-against-learner comparisons "
+            r"in the (\d+) scenarios",
+            [len(comparisons), comparisons.index.get_level_values("scenario").nunique()],
         ),
+        (
+            r"about (\d\.\d) of the (\d+) would fall below (\d+)% by chance",
+            [len(comparisons) * SIGNIFICANCE, len(comparisons), SIGNIFICANCE * PERCENT],
+        ),
+        (r"claimed only where it is below (0\.\d+)", [SIGNIFICANCE]),
     ]
 
 
@@ -234,11 +250,12 @@ def leak_claims(computed: pd.Series, leak: pd.DataFrame) -> list[Claim]:
     """The counts the prose draws from the control-only diagnostic."""
     measurable = list(COMPARISON_SCENARIOS.values())
     below_zero = sum(computed.loc[(s, CONTROL_ONLY)] < 0 for s in measurable)
-    gaps_above_zero = sum(interval_sign(leak.loc[s].iloc[0]) == 1 for s in measurable)
+    gaps_above_zero = sum(holm_sign(leak.loc[s].iloc[0]) == 1 for s in measurable)
     return [
         (r"falls slightly below zero in all (\d+) scenarios", [below_zero]),
         (
-            r"all (\d+) gaps to the ordinary response model have intervals above zero",
+            r"all (\d+) gaps to the ordinary response model stay above zero "
+            r"after a Holm correction",
             [gaps_above_zero],
         ),
     ]
@@ -255,17 +272,23 @@ def prose_claims(
     seeds = results["seed"].nunique()
     oracle = results[results["learner"] == ORACLE].groupby("scenario")["qini_auc"]
     oracle_mean, oracle_sd = oracle.mean(), oracle.std()
-    beats_response = sum(
-        interval_sign(row) == 1
+    against_response = [
+        row
         for (scenario, comparison), row in comparisons.iterrows()
         if scenario in COMPARISON_SCENARIOS.values() and comparison.endswith("response")
-    )
+    ]
+    beats_response = sum(holm_sign(row) == 1 for row in against_response)
     small_effect = scenario_percent("small_effect", "effect_size")
+    constant = comparisons.loc["constant_effect"]
+    constant_spanning = sum(interval_sign(row) == 0 for _, row in constant.iterrows())
     return [
         *label_claims(),
         *design_claims(seeds, comparisons),
         *leak_claims(summarise(results)["qini_vs_oracle"], leak),
-        (r"all (\d+) of those paired intervals exclude zero", [beats_response]),
+        (
+            r"(\d+) of those (\d+) differences survive the Holm correction",
+            [beats_response, len(against_response)],
+        ),
         (
             r"With a (\d+)-percentage-point effect the oracle's own Qini area averages "
             r"(\d+\.\d) incremental conversions per experiment, with a standard "
@@ -275,6 +298,10 @@ def prose_claims(
         (
             r"averages (\d+\.\d) with a standard deviation of (\d+\.\d)",
             [oracle_mean["constant_effect"], oracle_sd["constant_effect"]],
+        ),
+        (
+            r"all (\d+) of this scenario's paired intervals between learners span zero",
+            [constant_spanning],
         ),
         (r"(\d+) seeds", [seeds]),
     ]

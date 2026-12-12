@@ -7,7 +7,7 @@ sampler used. Nothing else in the suite would catch a mismatch.
 import numpy as np
 import pytest
 
-from uplift.dgp import DGPConfig, feature_columns, generate
+from uplift.dgp import MAX_PROBABILITY, DGPConfig, feature_columns, generate
 
 
 def test_recorded_tau_matches_potential_outcomes():
@@ -25,9 +25,22 @@ def test_base_rate_is_respected():
     assert abs(frame["p0"].mean() - 0.10) < 0.005
 
 
-def test_zero_heterogeneity_gives_a_constant_effect():
-    frame = generate(DGPConfig(n=5_000, heterogeneity=0.0, seed=4))
-    assert frame["tau"].std() < 1e-9
+def test_zero_heterogeneity_gives_exactly_one_effect():
+    """Exactly, not nearly: the oracle ranks on tau, so rounding noise in a
+    constant effect would hand it an arbitrary ordering to treat as signal."""
+    frame = generate(DGPConfig(n=5_000, effect_size=0.05, heterogeneity=0.0, seed=4))
+    assert frame["tau"].nunique() == 1
+    assert frame["tau"].iloc[0] == 0.05
+
+
+def test_clipped_rows_record_the_effect_the_sampler_used():
+    # An effect this large pushes most p1 past the upper bound.
+    frame = generate(DGPConfig(n=5_000, effect_size=0.9, heterogeneity=0.0, seed=12))
+    clipped = frame["p1"] == MAX_PROBABILITY
+    assert clipped.any() and not clipped.all()
+    used = frame["p1"] - frame["p0"]
+    assert (frame["tau"][clipped] == used[clipped]).all()
+    assert (frame["tau"][~clipped] == 0.9).all()
 
 
 def test_heterogeneity_widens_the_spread_of_effects():

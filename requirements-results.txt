@@ -1,0 +1,29 @@
+# Exact versions the committed results were produced with.
+#
+# pyproject.toml sets minimum versions so the package installs widely; this
+# file fixes the versions that regenerate results/. A different
+# scikit-learn fits different gradient-boosted models, which shifts every
+# learner's numbers, so the run scripts refuse to start unless the installed
+# versions match these exactly.
+#
+#     pip install -r requirements-results.txt
+#
+# To upgrade, edit this file, reinstall, and rerun both scripts in
+# scripts/: the environment records in results/ must match it.
+#
+# Needs Python 3.12 or later (numpy and scipy require it); produced on 3.14.
+# Python and the operating system are recorded with each run but not
+# enforced.
+
+numpy==2.5.3
+pandas==3.0.6
+scikit-learn==1.9.1
+scipy==1.18.1
+
+# Dependencies of the four above.
+cloudpickle==3.1.2
+joblib==1.6.0
+narwhals==2.26.0
+python-dateutil==2.9.0.post0
+six==1.17.0
+threadpoolctl==3.7.0

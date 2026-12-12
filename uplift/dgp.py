@@ -20,6 +20,11 @@ import pandas as pd
 
 __all__ = ["DGPConfig", "generate"]
 
+# Bounds on the treated conversion probability. A probability of exactly 0
+# or 1 would make some outcomes certain, which no real customer is.
+MIN_PROBABILITY = 1e-3
+MAX_PROBABILITY = 1 - MIN_PROBABILITY
+
 
 @dataclass(frozen=True)
 class DGPConfig:
@@ -148,8 +153,12 @@ def generate(config: DGPConfig | None = None, **overrides) -> pd.DataFrame:
         dogs = rng.choice(config.n, size=n_dogs, replace=False)
         tau[dogs] = -np.abs(tau[dogs])
 
-    p1 = np.clip(p0 + tau, 1e-3, 1 - 1e-3)
-    tau = p1 - p0  # record what the sampler actually uses, post-clipping
+    unclipped = p0 + tau
+    p1 = np.clip(unclipped, MIN_PROBABILITY, MAX_PROBABILITY)
+    # Record what the sampler actually uses. Recomputing p1 - p0 only where
+    # clipping moved p1 keeps an intended constant effect exactly constant:
+    # recomputing it everywhere adds rounding noise the oracle would rank on.
+    tau = np.where(p1 == unclipped, tau, p1 - p0)
 
     treatment = (rng.random(config.n) < config.treatment_share).astype(int)
     p_realised = np.where(treatment == 1, p1, p0)

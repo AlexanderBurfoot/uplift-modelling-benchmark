@@ -1,5 +1,7 @@
 """Tests for the Qini machinery and the oracle metrics."""
 
+import warnings
+
 import numpy as np
 import pytest
 
@@ -142,6 +144,24 @@ def test_spearman_ignores_monotone_rescaling(experiment):
     assert metrics.effect_correlation(tau, 3 * tau + 1, method="pearson") == (
         pytest.approx(1.0)
     )
+
+
+@pytest.mark.parametrize("method", ["spearman", "pearson"])
+@pytest.mark.parametrize("constant_side", ["true", "predicted"])
+def test_correlation_with_a_constant_is_undefined_without_warning(method, constant_side):
+    """A constant effect has no ordering to recover, so there is no score."""
+    constant, varying = np.full(10, 0.05), np.arange(10.0)
+    true, predicted = (
+        (constant, varying) if constant_side == "true" else (varying, constant)
+    )
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        assert np.isnan(metrics.effect_correlation(true, predicted, method=method))
+
+
+def test_an_unknown_correlation_method_is_rejected_even_for_a_constant():
+    with pytest.raises(ValueError, match="method"):
+        metrics.effect_correlation(np.full(3, 0.05), [1.0, 2.0, 3.0], method="kendall")
 
 
 def test_mismatched_lengths_are_rejected():

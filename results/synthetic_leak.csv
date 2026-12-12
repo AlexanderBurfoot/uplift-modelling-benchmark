@@ -1,6 +1,6 @@
-scenario,comparison,mean_difference,ci95_half_width,seeds_ahead,seeds
-baseline,response minus control-only response,12.186715827909088,2.0213367357129637,20,20
-constant_effect,response minus control-only response,1.3029986638443531,1.4130536024110516,13,20
-sleeping_dogs,response minus control-only response,3.891048563002863,1.969174762719666,17,20
-small_effect,response minus control-only response,2.6522498969355803,1.3469371060337916,16,20
-unbalanced_arms,response minus control-only response,1.0445336237192213,0.45636022933749393,16,20
+scenario,comparison,mean_difference,ci95_half_width,p_value,p_holm,seeds_ahead,seeds
+baseline,response minus control-only response,12.186715827909088,2.0213367357129637,1.102978130281167e-10,5.514890651405835e-10,20,20
+constant_effect,response minus control-only response,1.3029986638443531,1.4130536024110516,0.06867190049736689,0.06867190049736689,13,20
+sleeping_dogs,response minus control-only response,3.891048563002863,1.969174762719666,0.0005619276838294819,0.0016857830514884456,17,20
+small_effect,response minus control-only response,2.6522498969355803,1.3469371060337916,0.0005807133511466706,0.0016857830514884456,16,20
+unbalanced_arms,response minus control-only response,1.0445336237192213,0.45636022933749393,0.00012713005216141954,0.0005085202086456781,16,20

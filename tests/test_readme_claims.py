@@ -88,6 +88,27 @@ def test_a_changed_synthetic_prose_number_is_caught(readme):
     assert any("4.7" in failure for failure in failures)
 
 
+CONSTANT_ROW = "| Constant effect for everyone | — | — | — | — |"
+
+
+def test_a_number_where_the_synthetic_ratio_is_undefined_is_caught(readme):
+    altered = readme.replace(
+        CONSTANT_ROW, "| Constant effect for everyone | 0.52 | — | — | — |"
+    )
+    assert altered != readme
+    failures, _ = check_synthetic(altered)
+    assert any("constant_effect/response" in failure for failure in failures)
+
+
+def test_a_dash_where_a_synthetic_ratio_exists_is_caught(readme):
+    altered = readme.replace(
+        "| 0.26 | 0.66 | 0.56 | 0.69 |", "| — | 0.66 | 0.56 | 0.69 |"
+    )
+    assert altered != readme
+    failures, _ = check_synthetic(altered)
+    assert any("baseline/response" in failure for failure in failures)
+
+
 def test_an_unearned_bold_is_caught(readme):
     altered = readme.replace(
         "| 0.26 | 0.66 | 0.56 | 0.69 |", "| 0.26 | 0.66 | 0.56 | **0.69** |"
@@ -97,11 +118,46 @@ def test_an_unearned_bold_is_caught(readme):
     assert any("bold" in failure for failure in failures)
 
 
-def test_a_missing_bold_is_caught(readme):
-    altered = readme.replace("**0.60**", "0.60")
+def test_bold_lost_to_the_holm_correction_is_caught(readme):
+    """Unbalanced arms: the S-learner's intervals against T and X exclude
+    zero, but neither gap survives the correction, so it may not be bold."""
+    altered = readme.replace("| 0.02 | 0.60 |", "| 0.02 | **0.60** |")
     assert altered != readme
     failures, _ = check_synthetic(altered)
-    assert any("not bold" in failure for failure in failures)
+    assert any("unbalanced_arms/s-learner" in failure for failure in failures)
+
+
+def comparison_rows(p_holm_against_t: float) -> pd.DataFrame:
+    """X-learner ahead of S at a corrected 0.01, and of T at the given value."""
+    index = pd.MultiIndex.from_tuples(
+        [
+            ("baseline", "x-learner minus s-learner"),
+            ("baseline", "x-learner minus t-learner"),
+        ],
+        names=["scenario", "comparison"],
+    )
+    return pd.DataFrame(
+        {"mean_difference": [2.0, 1.0], "p_holm": [0.01, p_holm_against_t]}, index=index
+    )
+
+
+def test_a_learner_leads_only_if_every_corrected_comparison_favours_it():
+    assert readme_synthetic.leads_every_comparison(
+        comparison_rows(0.01), "baseline", "x-learner"
+    )
+    assert not readme_synthetic.leads_every_comparison(
+        comparison_rows(0.06), "baseline", "x-learner"
+    )
+    assert not readme_synthetic.leads_every_comparison(
+        comparison_rows(0.01), "baseline", "s-learner"
+    )
+
+
+def test_a_changed_holm_p_cell_is_caught(readme):
+    altered = readme.replace("| 14 of 20 | 0.03 |", "| 14 of 20 | 0.30 |")
+    assert altered != readme
+    failures, _ = check_synthetic(altered)
+    assert any("x-learner minus t-learner" in failure for failure in failures)
 
 
 def test_a_changed_comparison_cell_is_caught(readme):

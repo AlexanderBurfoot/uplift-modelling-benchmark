@@ -6,12 +6,14 @@ ranking metrics apply. Downloads the dataset to data/raw on first run.
     python scripts/run_hillstrom.py
 
 Repeats the train-test split over several seeds, because on one split the
-ordering of the uplift learners is decided by noise. Writes three files to
+ordering of the uplift learners is decided by noise. Stops unless the
+installed libraries match requirements-results.txt. Writes four files to
 results/:
 
-    hillstrom_results.csv    one row per split and learner
-    hillstrom_stability.csv  range, mean and spread per learner across splits
-    hillstrom_ate.csv        the plain A/B result on the full sample
+    hillstrom_results.csv      one row per split and learner
+    hillstrom_stability.csv    range, mean and spread per learner across splits
+    hillstrom_ate.csv          the plain A/B result on the full sample
+    hillstrom_environment.csv  library versions, Python and platform used
 """
 
 from __future__ import annotations
@@ -25,6 +27,11 @@ import pandas as pd
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
+from scripts.pinned_environment import (  # noqa: E402
+    EnvironmentMismatch,
+    environment_record,
+    require_pinned_environment,
+)
 from uplift import metrics  # noqa: E402
 from uplift.data import feature_columns, load_hillstrom  # noqa: E402
 from uplift.learners import (  # noqa: E402
@@ -184,11 +191,12 @@ def leak_difference(results: pd.DataFrame) -> pd.DataFrame:
 
 
 def write_outputs(results: pd.DataFrame, ate: pd.DataFrame, directory: Path) -> None:
-    """Write the per-split results, the stability summary and the A/B result."""
+    """Write the per-split results, the summaries and the environment record."""
     directory.mkdir(exist_ok=True)
     results.to_csv(directory / "hillstrom_results.csv", index=False)
     summarise(results).to_csv(directory / "hillstrom_stability.csv")
     ate.to_csv(directory / "hillstrom_ate.csv", index=False)
+    environment_record().to_csv(directory / "hillstrom_environment.csv", index=False)
 
 
 def main(
@@ -196,6 +204,7 @@ def main(
     segment: str = "Womens E-Mail",
     seeds: tuple[int, ...] = SPLIT_SEEDS,
 ) -> pd.DataFrame:
+    require_pinned_environment()
     frame = load_hillstrom(treatment_segment=segment, outcome=outcome)
     columns = feature_columns(frame)
     print(f"{len(frame):,} customers, {frame['treatment'].mean():.1%} treated")
@@ -226,4 +235,7 @@ def main(
 
 
 if __name__ == "__main__":
-    main()
+    try:
+        main()
+    except EnvironmentMismatch as mismatch:
+        raise SystemExit(str(mismatch)) from None
