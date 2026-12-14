@@ -405,6 +405,45 @@ summarised or quoted. It was dropped rather than reported: Qini area
 already measures the ranking, and the Hillstrom section is where
 incremental visits at a depth feed a targeting decision.
 
+## 2026-12-14 — Synthetic benchmark rerun on two other base models
+
+Every learner used the same untuned gradient-boosted trees, so an ordering
+between learners could have belonged to that model. `run_base_models.py`
+reruns the 5 scenarios and 20 seeds with logistic and ridge regression
+("linear") and with random forests of 200 trees and at least 50 customers
+per leaf ("forest"). Linear was chosen because it is the model the
+S-learner's bad reputation comes from, forest because it is a different
+flexible family; deeper boosting would only have tested capacity within
+one family. The leaf size keeps forest probabilities off 0 and 1; it is a
+setting chosen once, not tuned.
+
+Each base model's 50 comparisons are a Holm family of their own. The
+question per base model is the same one the main table answers, so each
+is corrected the same way; pooling all three into a family of 150 would
+make every finding harder to claim because more models were tried.
+
+The result changed the README's conclusions. Beating the response model,
+the leak, and the two nulls hold on every base model. The S-learner's
+strength, the X-learner trailing on unbalanced arms, and the absence of
+any surviving gap between uplift learners all belong to boosting: on
+linear models the S-learner ranks almost exactly as the response model does,
+and on forests the X-learner leads on unbalanced arms with every gap
+surviving the correction. The README's stated mechanism for the
+S-learner's failure was also wrong. The treatment term is not dropped:
+on the first seed of the baseline its coefficient is 0.57 per unit of
+treatment, 0.29 per standard deviation against 0.59 for the largest
+feature. A shared logit shift ranks customers by baseline conversion, so
+the S-learner's ranking correlates 0.9999 with the response model's.
+
+Linear X- and DR-learners score highest of all, because the generator's
+effect is linear on the probability scale apart from one interaction
+term. The README says so rather than presenting it as a finding about
+linear models.
+
+Passing a random forest exposed a latent bug: the learners chose their
+default with `model or default()`, and an unfitted forest raises when
+asked for its truth value. They now test for None.
+
 ## Open
 
 - Uplift trees not implemented. Deliberate scope cut for the first version.
@@ -414,3 +453,6 @@ incremental visits at a depth feed a targeting decision.
 - A CI job that regenerates the synthetic and Hillstrom results under the
   lock and compares them with the committed files. Set aside for now; it
   would answer whether results match across operating systems.
+- The base-model check on Hillstrom. Synthetic came first because its true
+  effects show whether a change in ranking is real; on Hillstrom it would
+  test whether the S-learner's lead there belongs to boosting too.

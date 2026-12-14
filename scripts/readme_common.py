@@ -1,6 +1,6 @@
 """Shared parsing for the README checks: numbers, tolerances, tables, prose.
 
-Used by readme_synthetic.py and readme_hillstrom.py. The rule both apply is
+Used by every readme_*.py check. The rule they all apply is
 that every number in a checked section is accounted for: a table cell is
 compared with the results, a number in prose must be matched by a claim,
 and a number neither covers is itself a failure.
@@ -32,6 +32,11 @@ NUMBER = re.compile(r"[−-]?\$?\d[\d,]*(?:\.\d+)?%?")
 # A prose claim: a regular expression whose groups capture README numbers,
 # and the values those groups must hold, in order.
 Claim = tuple[str, list[float]]
+
+
+def unless(holds: bool, value: float) -> float:
+    """``value`` if a sentence's wording holds, else NaN, so its claim fails."""
+    return value if holds else math.nan
 
 
 def parse_number(token: str) -> float:

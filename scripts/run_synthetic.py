@@ -20,6 +20,7 @@ libraries match requirements-results.txt. Writes four files to results/:
 from __future__ import annotations
 
 import sys
+from collections.abc import Callable
 from itertools import combinations
 from pathlib import Path
 
@@ -39,6 +40,7 @@ from uplift.dgp import DGPConfig, feature_columns, generate  # noqa: E402
 from uplift.learners import (  # noqa: E402
     DIAGNOSTICS,
     LEARNERS,
+    BaseLearner,
     ControlResponseModel,
     ResponseModel,
 )
@@ -65,7 +67,23 @@ SCENARIOS = {
 }
 
 
-def evaluate(scenario: str, params: dict, n: int, seed: int) -> list[dict]:
+def with_default_models(cls: type[BaseLearner]) -> BaseLearner:
+    """A learner on its default base models, as the main benchmark uses."""
+    return cls()
+
+
+def evaluate(
+    scenario: str,
+    params: dict,
+    n: int,
+    seed: int,
+    build: Callable[[type[BaseLearner]], BaseLearner] = with_default_models,
+) -> list[dict]:
+    """Fit every learner on one draw and score it against the true effects.
+
+    ``build`` turns a learner class into an unfitted learner, which is how
+    other base models are swapped in without a second copy of this loop.
+    """
     frame = generate(DGPConfig(n=n, seed=seed, **params))
     columns = feature_columns(frame)
 
@@ -75,7 +93,7 @@ def evaluate(scenario: str, params: dict, n: int, seed: int) -> list[dict]:
 
     rows = []
     for name, cls in {**LEARNERS, **DIAGNOSTICS}.items():
-        model = cls().fit(X_train, train["treatment"], train["outcome"])
+        model = build(cls).fit(X_train, train["treatment"], train["outcome"])
         predicted = model.predict_uplift(X_test)
         rows.append(
             {
@@ -93,19 +111,22 @@ def evaluate(scenario: str, params: dict, n: int, seed: int) -> list[dict]:
             }
         )
 
-    rows.append(
-        {
-            "scenario": scenario,
-            "seed": seed,
-            "learner": ORACLE,
-            # 1.0, except NaN when the effect is constant and there is no order.
-            "spearman": metrics.effect_correlation(test["tau"], test["tau"]),
-            "pehe": 0.0,
-            "qini_auc": metrics.qini_auc(test["outcome"], test["treatment"], test["tau"]),
-            "qini_vs_oracle": 1.0,
-        }
-    )
+    rows.append(oracle_row(scenario, seed, test))
     return rows
+
+
+def oracle_row(scenario: str, seed: int, test: pd.DataFrame) -> dict:
+    """The score of ranking on the true effect, the ceiling for every learner."""
+    return {
+        "scenario": scenario,
+        "seed": seed,
+        "learner": ORACLE,
+        # 1.0, except NaN when the effect is constant and there is no order.
+        "spearman": metrics.effect_correlation(test["tau"], test["tau"]),
+        "pehe": 0.0,
+        "qini_auc": metrics.qini_auc(test["outcome"], test["treatment"], test["tau"]),
+        "qini_vs_oracle": 1.0,
+    }
 
 
 def main(n: int = POPULATION, seeds: tuple[int, ...] = SEEDS) -> pd.DataFrame:

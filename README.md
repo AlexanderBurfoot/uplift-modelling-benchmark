@@ -126,16 +126,19 @@ that gap does not survive the Holm correction. On the baseline it leads the
 T-learner on 14 of 20 seeds, but no gap between two uplift learners
 survives the correction in any scenario, that one included. Three seeds had put it ahead on the
 baseline; 20 seeds do not support that, which is the case for
-running them.
+running them. On random forests instead of boosting it does lead on
+unbalanced arms, which the next section covers.
 
 **The S-learner is not the weak baseline it is usually described as.** It
 has the lowest PEHE of the four uplift learners in every scenario but the
 constant-effect one, where the DR-learner's is slightly lower, and the
 highest mean Qini area of the four on unbalanced arms and with sleeping
 dogs, though none of those leads survives the Holm correction. Its reputation
-comes from regularised linear models dropping the treatment term; with
-gradient boosting over a 5-percentage-point effect, that failure mode does
-not appear.
+comes from linear models, on which it ranks customers as the response model
+does; with gradient boosting over a 5-percentage-point effect, that failure
+mode does not appear. Its strength here belongs to gradient boosting,
+though, as the next section shows: on the two other base models tried, it
+is not the S-learner that does well.
 
 **The DR-learner does not rescue the unbalanced case either.** It corrects
 its outcome models with each observed outcome, weighted by 1/(e(1−e)),
@@ -167,6 +170,85 @@ learners span zero.
 Full per-seed numbers are in `results/synthetic_results.csv`, the paired
 comparisons for every scenario in `results/synthetic_comparisons.csv`, and
 the control-only gap for every scenario in `results/synthetic_leak.csv`.
+
+## Does the base model matter?
+
+Every learner above is built on the same base model: gradient-boosted trees
+with untuned settings. An ordering found that way could belong to the base
+model rather than to the learners, so the same 5 scenarios and 20 seeds
+were rerun on two others, with everything else unchanged. **Linear** is
+logistic regression for outcomes and ridge regression for effects, which
+cannot represent the interaction term in the true effect. **Forest** is
+random forests of 200 trees with at least 50 customers in each leaf, a
+different flexible model family. Each base model's 50 comparisons are
+Holm-corrected as a family of their own, so its corrected p-values read
+like those in the synthetic section, and bold marks the same thing: a
+learner that beats every other learner in its row after the correction.
+
+| Scenario | Base model | Response | S-learner | T-learner | X-learner | DR-learner |
+|---|---|---|---|---|---|---|
+| Baseline | Boosting | 0.26 | 0.66 | 0.56 | 0.69 | 0.69 |
+| Baseline | Linear | 0.23 | 0.23 | 0.75 | 0.82 | 0.82 |
+| Baseline | Forest | 0.25 | 0.66 | 0.66 | 0.75 | 0.64 |
+| Unbalanced arms | Boosting | 0.02 | 0.60 | 0.42 | 0.43 | 0.46 |
+| Unbalanced arms | Linear | 0.03 | 0.03 | 0.75 | 0.81 | 0.81 |
+| Unbalanced arms | Forest | 0.06 | 0.43 | 0.47 | **0.70** | 0.47 |
+| Sleeping dogs | Boosting | 0.04 | 0.31 | 0.19 | 0.24 | 0.26 |
+| Sleeping dogs | Linear | 0.03 | 0.03 | 0.34 | 0.40 | 0.40 |
+| Sleeping dogs | Forest | 0.04 | 0.31 | 0.28 | 0.34 | 0.30 |
+
+Counted over the same three scenarios, the differences that survive the
+correction:
+
+| Surviving differences | Boosting | Linear | Forest |
+|---|---|---|---|
+| Uplift learner over the response model | 9 of 12 | 9 of 12 | 12 of 12 |
+| Between two uplift learners | 0 of 18 | 11 of 18 | 5 of 18 |
+
+**What holds on every base model.** Leaving out the linear S-learner, all
+33 gaps between an uplift learner and the response model in these
+scenarios are positive, and 30 of them survive the correction. The
+response model still owes its score to the leak: fitted on the control arm
+alone, its ratio is below zero in all 9 combinations of scenario and base
+model. The two null scenarios stay null: none of the 60 comparisons in
+them survives the correction on any base model.
+
+**What belongs to boosting.** Three findings of the synthetic section do
+not survive a change of base model.
+
+- *The S-learner's strength.* On linear models it is level with the
+  response model, with a paired gap to it of at most 0.03 in any scenario.
+  The treatment term is not dropped: a logistic model adds the same shift
+  on the logit scale for everyone, which raises the conversion probability
+  most for whoever is already most likely to convert, so its estimates
+  rank customers as the response model does. That is the failure behind
+  the S-learner's reputation. On forests it is mid-pack. Its lowest PEHE is
+  a boosting result too: it has the lowest of the four uplift learners in
+  4 of the 5 scenarios on boosting, 1 on linear models and 2 on forests.
+- *The X-learner on unbalanced arms.* On forests it does what theory
+  predicts, with a ratio of 0.70 against at most 0.47 for any other
+  learner, and its gaps to all four others survive the correction. On
+  boosting it trails the S-learner.
+- *No gap between two uplift learners.* On boosting none of the 18
+  survives the correction. On forests 5 do, every one of them involving
+  the X-learner. On linear models 11 do, 9 of them the collapsed S-learner
+  losing to the other three.
+
+**Linear models look best here, for a reason that will not carry over.**
+The linear X- and DR-learners have the highest ratios in the table, 0.82
+on the baseline and 0.81 on unbalanced arms. The generator makes the true
+effect a linear function of the effect features on the probability scale,
+plus one interaction term, so a linear effect model is almost the true
+one. That says more about the generator than about linear models.
+
+Which uplift learner ranks best is a property of the learner and its base
+model together, and a benchmark on one base model, this one included,
+cannot name a best learner. What carries across base models is the
+comparison with the response model.
+
+Per-seed numbers for the two added base models are in
+`results/base_model_results.csv`, and their paired comparisons in
+`results/base_model_comparisons.csv`.
 
 ## Results on Hillstrom
 
@@ -330,7 +412,7 @@ so the declared floor is tested rather than assumed.
 ```bash
 python3 -m venv .venv && source .venv/bin/activate
 pip install -e ".[dev]"
-pytest                          # 217 tests, 1 skipped
+pytest                          # 251 tests, 1 skipped
 ```
 
 The editable install matters: the tests import `uplift`, and bare `pytest`
@@ -347,10 +429,12 @@ python scripts/run_synthetic.py       # the synthetic section
 python scripts/run_hillstrom.py       # the Hillstrom section
 python scripts/run_power.py           # the sample-size section, synthetic
 python scripts/run_hillstrom_power.py # the sample-size section, Hillstrom
+python scripts/run_base_models.py     # the base-model section
 ```
 
 The synthetic power run fits every learner on populations of up to
-1,280,000 and takes the best part of an hour.
+1,280,000 and takes the best part of an hour. The base-model run takes
+about ten minutes, nearly all of it the random forests.
 
 The lock needs Python 3.12 or later, because its numpy and scipy do; it
 was produced on 3.14. Each run records the library versions, Python and
@@ -375,5 +459,8 @@ Qini definition used is stated in `uplift/metrics.py`, because several
 incompatible ones circulate and comparing numbers across implementations
 without checking which is in use is a common error.
 
-Not included: propensity-score methods, difference-in-differences,
-instrumental variables, or anything else aimed at observational data.
+Not included: methods that estimate a propensity score to correct for
+confounding, difference-in-differences, instrumental variables, or anything
+else aimed at observational data. The DR-learner's correction uses the known
+assignment rate from the randomisation, not an estimated score, so it is not
+an exception.

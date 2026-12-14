@@ -10,6 +10,7 @@ import pandas as pd
 import pytest
 
 from scripts import readme_hillstrom, readme_power, readme_synthetic
+from scripts.readme_base_models import check_base_models
 from scripts.readme_common import README, RESULTS, within_tolerance
 from scripts.readme_hillstrom import check_hillstrom
 from scripts.readme_power import check_cell, check_power, detectable_from
@@ -46,6 +47,7 @@ def test_the_committed_readme_matches_the_committed_results(readme):
     assert check_synthetic(readme)[0] == []
     assert check_hillstrom(readme)[0] == []
     assert check_power(readme)[0] == []
+    assert check_base_models(readme)[0] == []
 
 
 def test_a_changed_prose_number_is_caught(readme):

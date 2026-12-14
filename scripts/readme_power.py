@@ -24,6 +24,7 @@ from scripts.readme_common import (
     prose_of,
     section,
     tables,
+    unless,
 )
 from scripts.run_hillstrom_power import SUBSAMPLE_SIZES
 from scripts.run_hillstrom_power import summarise as summarise_hillstrom
@@ -59,11 +60,6 @@ FILES = {
     "power_results.csv": "power_summary.csv",
     "hillstrom_power_results.csv": "hillstrom_power_summary.csv",
 }
-
-
-def unless(holds: bool, value: float) -> float:
-    """``value`` if a sentence's wording holds, else NaN, so its claim fails."""
-    return value if holds else math.nan
 
 
 def table_rows() -> dict[str, tuple[str, bool]]:

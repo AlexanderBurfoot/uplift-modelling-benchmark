@@ -7,6 +7,8 @@ the property that has to hold.
 
 import numpy as np
 import pytest
+from sklearn.ensemble import RandomForestClassifier
+from sklearn.linear_model import LogisticRegression, Ridge
 
 from uplift import metrics
 from uplift.dgp import DGPConfig, feature_columns, generate
@@ -240,3 +242,35 @@ def test_control_only_model_refuses_data_without_control_customers(split):
         ControlResponseModel().fit(
             train[columns].values, np.ones(len(train)), train["outcome"]
         )
+
+
+ALL_LEARNERS = (*LEARNERS.values(), *DIAGNOSTICS.values())
+
+
+@pytest.mark.parametrize("cls", ALL_LEARNERS)
+def test_an_ensemble_base_model_is_accepted(cls):
+    # An unfitted forest raises when asked for its truth value, so a
+    # "model or default" constructor would crash on it.
+    forest = RandomForestClassifier(n_estimators=5, random_state=0)
+    assert cls(forest).__dict__ != {}
+
+
+@pytest.mark.parametrize("cls", ALL_LEARNERS)
+def test_base_models_reach_the_models_that_are_fitted(cls):
+    classifier = LogisticRegression(C=0.5)
+    regressor = Ridge(alpha=2.0)
+    learner = cls.from_base_models(classifier, regressor)
+    held = list(vars(learner).values())
+    assert classifier in held
+    two_stage = cls in (XLearner, DRLearner)
+    assert (regressor in held) == two_stage
+
+
+@pytest.mark.parametrize("cls", ALL_LEARNERS)
+def test_linear_base_models_still_fit_and_predict(cls, split):
+    train, test, columns = split
+    learner = cls.from_base_models(LogisticRegression(max_iter=1_000), Ridge())
+    learner.fit(train[columns].values, train["treatment"], train["outcome"])
+    predictions = learner.predict_uplift(test[columns].values)
+    assert predictions.shape == (len(test),)
+    assert np.isfinite(predictions).all()

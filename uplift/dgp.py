@@ -25,6 +25,17 @@ __all__ = ["DGPConfig", "generate"]
 MIN_PROBABILITY = 1e-3
 MAX_PROBABILITY = 1 - MIN_PROBABILITY
 
+# Weight on the product of the first and last effect features. The product
+# makes the effect non-linear, so a purely linear learner is at a genuine
+# disadvantage. Changing it changes every synthetic result.
+INTERACTION_WEIGHT = 0.5
+
+# Search settings for the intercept that hits the target base rate. The
+# intercept lies within +/-INTERCEPT_BOUND, and BISECTION_STEPS halvings of
+# that range are past machine precision.
+INTERCEPT_BOUND = 30.0
+BISECTION_STEPS = 200
+
 
 @dataclass(frozen=True)
 class DGPConfig:
@@ -97,10 +108,10 @@ def _solve_intercept(logits: np.ndarray, target: float) -> float:
     """Intercept that makes the mean sigmoid equal ``target``.
 
     Monotone in the intercept, so bisection suffices and avoids a solver
-    dependency. 200 halvings over +/-30 is past machine precision.
+    dependency.
     """
-    lo, hi = -30.0, 30.0
-    for _ in range(200):
+    lo, hi = -INTERCEPT_BOUND, INTERCEPT_BOUND
+    for _ in range(BISECTION_STEPS):
         mid = 0.5 * (lo + hi)
         if _sigmoid(logits + mid).mean() < target:
             lo = mid
@@ -116,6 +127,51 @@ def _standardise(z: np.ndarray) -> np.ndarray:
     return (z - z.mean()) / sd
 
 
+def _baseline_probability(
+    X: np.ndarray, config: DGPConfig, rng: np.random.Generator
+) -> np.ndarray:
+    """Untreated conversion probability, from the response features only."""
+    response_idx = list(range(config.n_response))
+    beta = rng.normal(0.0, 1.0, size=config.n_response)
+    logit = X[:, response_idx] @ beta
+    logit = _standardise(logit)  # unit variance, so base_rate controls the level
+    intercept = _solve_intercept(logit, config.base_rate)
+    return _sigmoid(logit + intercept)
+
+
+def _treatment_effect(
+    X: np.ndarray, config: DGPConfig, rng: np.random.Generator
+) -> np.ndarray:
+    """Intended effect on the probability scale, from the effect features only.
+
+    The sleeping dogs, if any, have their effect forced negative.
+    """
+    effect_idx = list(range(config.n_response, config.n_response + config.n_effect))
+    gamma = rng.normal(0.0, 1.0, size=config.n_effect)
+    interaction = X[:, effect_idx[0]] * X[:, effect_idx[-1]]
+    raw = X[:, effect_idx] @ gamma + INTERACTION_WEIGHT * interaction
+    raw = _standardise(raw)
+    tau = config.effect_size * (1.0 + config.heterogeneity * raw)
+
+    if config.sleeping_dog_share > 0:
+        n_dogs = int(round(config.sleeping_dog_share * config.n))
+        dogs = rng.choice(config.n, size=n_dogs, replace=False)
+        tau[dogs] = -np.abs(tau[dogs])
+    return tau
+
+
+def _clip_treated(p0: np.ndarray, tau: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+    """Treated probability kept inside the bounds, and the effect it implies.
+
+    Recomputing p1 - p0 only where clipping moved p1 keeps an intended
+    constant effect exactly constant: recomputing it everywhere adds rounding
+    noise the oracle would rank on.
+    """
+    unclipped = p0 + tau
+    p1 = np.clip(unclipped, MIN_PROBABILITY, MAX_PROBABILITY)
+    return p1, np.where(p1 == unclipped, tau, p1 - p0)
+
+
 def generate(config: DGPConfig | None = None, **overrides) -> pd.DataFrame:
     """Draw a synthetic randomised experiment.
 
@@ -128,37 +184,14 @@ def generate(config: DGPConfig | None = None, **overrides) -> pd.DataFrame:
     elif overrides:
         config = DGPConfig(**{**config.__dict__, **overrides})
 
+    # The order of the draws below fixes every number: features, response
+    # coefficients, effect coefficients, sleeping dogs, assignment, outcome.
     rng = np.random.default_rng(config.seed)
     X = rng.standard_normal((config.n, config.n_features))
     frame = pd.DataFrame(X, columns=config.feature_names)
 
-    # Baseline response depends only on the response features.
-    response_idx = list(range(config.n_response))
-    beta = rng.normal(0.0, 1.0, size=config.n_response)
-    logit = X[:, response_idx] @ beta
-    logit = _standardise(logit)  # unit variance, so base_rate controls the level
-    intercept = _solve_intercept(logit, config.base_rate)
-    p0 = _sigmoid(logit + intercept)
-
-    # Treatment effect depends only on the effect features. Non-linear so a
-    # purely linear learner is at a genuine disadvantage.
-    effect_idx = list(range(config.n_response, config.n_response + config.n_effect))
-    gamma = rng.normal(0.0, 1.0, size=config.n_effect)
-    raw = X[:, effect_idx] @ gamma + 0.5 * X[:, effect_idx[0]] * X[:, effect_idx[-1]]
-    raw = _standardise(raw)
-    tau = config.effect_size * (1.0 + config.heterogeneity * raw)
-
-    if config.sleeping_dog_share > 0:
-        n_dogs = int(round(config.sleeping_dog_share * config.n))
-        dogs = rng.choice(config.n, size=n_dogs, replace=False)
-        tau[dogs] = -np.abs(tau[dogs])
-
-    unclipped = p0 + tau
-    p1 = np.clip(unclipped, MIN_PROBABILITY, MAX_PROBABILITY)
-    # Record what the sampler actually uses. Recomputing p1 - p0 only where
-    # clipping moved p1 keeps an intended constant effect exactly constant:
-    # recomputing it everywhere adds rounding noise the oracle would rank on.
-    tau = np.where(p1 == unclipped, tau, p1 - p0)
+    p0 = _baseline_probability(X, config, rng)
+    p1, tau = _clip_treated(p0, _treatment_effect(X, config, rng))
 
     treatment = (rng.random(config.n) < config.treatment_share).astype(int)
     p_realised = np.where(treatment == 1, p1, p0)

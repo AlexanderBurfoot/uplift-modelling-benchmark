@@ -23,6 +23,7 @@ from sklearn.ensemble import (
 from sklearn.model_selection import StratifiedKFold
 
 __all__ = [
+    "BaseLearner",
     "SLearner",
     "TLearner",
     "XLearner",
@@ -50,6 +51,15 @@ def _default_regressor():
     )
 
 
+def _given_or_default(model, default):
+    """The model passed in, or a fresh default when none was.
+
+    Tested against None rather than for truth: an unfitted forest raises
+    when asked for its length, so ``model or default()`` would crash on one.
+    """
+    return default() if model is None else model
+
+
 def _as_array(X) -> np.ndarray:
     return np.asarray(X, dtype=float)
 
@@ -67,6 +77,16 @@ class BaseLearner:
     """Shared plumbing. Not useful on its own."""
 
     name = "base"
+
+    @classmethod
+    def from_base_models(cls, classifier, regressor):
+        """Build with the given base models instead of the defaults.
+
+        Learners that fit only outcome models use the classifier and ignore
+        the regressor; the two-stage learners use the regressor for their
+        effect models.
+        """
+        return cls(classifier)
 
     def fit(self, X, treatment, y):  # pragma: no cover - interface only
         raise NotImplementedError
@@ -103,7 +123,7 @@ class ResponseModel(BaseLearner):
     name = "response"
 
     def __init__(self, model=None):
-        self.model = model or _default_classifier()
+        self.model = _given_or_default(model, _default_classifier)
 
     def fit(self, X, treatment, y):
         X, treatment, y = self._check(X, treatment, y)
@@ -144,7 +164,7 @@ class SLearner(BaseLearner):
     name = "s-learner"
 
     def __init__(self, model=None):
-        self.model = model or _default_classifier()
+        self.model = _given_or_default(model, _default_classifier)
 
     def fit(self, X, treatment, y):
         X, treatment, y = self._check(X, treatment, y)
@@ -169,7 +189,7 @@ class TLearner(BaseLearner):
     name = "t-learner"
 
     def __init__(self, model=None):
-        self.model = model or _default_classifier()
+        self.model = _given_or_default(model, _default_classifier)
 
     def fit(self, X, treatment, y):
         X, treatment, y = self._check(X, treatment, y)
@@ -197,9 +217,13 @@ class XLearner(BaseLearner):
 
     name = "x-learner"
 
+    @classmethod
+    def from_base_models(cls, classifier, regressor):
+        return cls(outcome_model=classifier, effect_model=regressor)
+
     def __init__(self, outcome_model=None, effect_model=None, propensity=None):
-        self.outcome_model = outcome_model or _default_classifier()
-        self.effect_model = effect_model or _default_regressor()
+        self.outcome_model = _given_or_default(outcome_model, _default_classifier)
+        self.effect_model = _given_or_default(effect_model, _default_regressor)
         self.propensity = propensity
 
     def fit(self, X, treatment, y):
@@ -267,9 +291,13 @@ class DRLearner(BaseLearner):
 
     name = "dr-learner"
 
+    @classmethod
+    def from_base_models(cls, classifier, regressor):
+        return cls(outcome_model=classifier, effect_model=regressor)
+
     def __init__(self, outcome_model=None, effect_model=None, propensity=None):
-        self.outcome_model = outcome_model or _default_classifier()
-        self.effect_model = effect_model or _default_regressor()
+        self.outcome_model = _given_or_default(outcome_model, _default_classifier)
+        self.effect_model = _given_or_default(effect_model, _default_regressor)
         self.propensity = propensity
 
     def fit(self, X, treatment, y):
