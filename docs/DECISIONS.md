@@ -444,6 +444,39 @@ Passing a random forest exposed a latent bug: the learners chose their
 default with `model or default()`, and an unfitted forest raises when
 asked for its truth value. They now test for None.
 
+## 2026-12-14 — Base-model check extended to Hillstrom
+
+`run_hillstrom_base_models.py` runs the same linear and forest base models
+on the 20 Hillstrom splits. Only boosting is in the main section's
+headline that all four uplift learners beat the response model on every
+split: on linear models the S-learner collapses as it does on synthetic
+data, ahead on 6 of 20, and on forests the DR-learner is ahead on 16 and
+trails the S- and X-learners on every split. The leak, and profit ranking
+the learners differently from Qini, hold on all three. As in the main
+Hillstrom section, the splits share customers, so the comparison is split
+counts, not tests.
+
+Linear T-, X- and DR-learners have the highest mean Qini areas on
+Hillstrom too. The synthetic section had put their lead down to the
+generator; Hillstrom shows that is not the whole story, and the README now
+says both.
+
+Two changes to the base models came with it, and the synthetic base-model
+results were regenerated for both:
+
+- The linear models standardise their features first. Hillstrom's
+  purchase history runs to $3,346 beside 0/1 flags, and without scaling
+  the penalty would fall unevenly across features. One definition of
+  linear serves both datasets; synthetic features are already unit
+  variance, so every number the README quotes held to its rounding.
+- The forests predict serially. In parallel, scikit-learn sums the trees'
+  predictions in the order the threads finish, so the last bits vary
+  between runs. Hillstrom's many identical customers tie on predicted
+  uplift, those bits decided the tie order, and a committed split did not
+  reproduce: Qini areas moved in the third decimal. Fitting stays parallel,
+  since every tree is seeded. A test checks that repeated predictions are
+  identical on tied data, which a plain parallel forest fails.
+
 ## Open
 
 - Uplift trees not implemented. Deliberate scope cut for the first version.
@@ -453,6 +486,3 @@ asked for its truth value. They now test for None.
 - A CI job that regenerates the synthetic and Hillstrom results under the
   lock and compares them with the committed files. Set aside for now; it
   would answer whether results match across operating systems.
-- The base-model check on Hillstrom. Synthetic came first because its true
-  effects show whether a change in ranking is real; on Hillstrom it would
-  test whether the S-learner's lead there belongs to boosting too.

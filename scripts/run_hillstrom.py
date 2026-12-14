@@ -20,6 +20,7 @@ from __future__ import annotations
 
 import math
 import sys
+from collections.abc import Callable
 from itertools import combinations
 from pathlib import Path
 
@@ -32,11 +33,13 @@ from scripts.pinned_environment import (  # noqa: E402
     environment_record,
     require_pinned_environment,
 )
+from scripts.run_synthetic import with_default_models  # noqa: E402
 from uplift import metrics  # noqa: E402
 from uplift.data import feature_columns, load_hillstrom  # noqa: E402
 from uplift.learners import (  # noqa: E402
     DIAGNOSTICS,
     LEARNERS,
+    BaseLearner,
     ControlResponseModel,
     ResponseModel,
 )
@@ -115,15 +118,24 @@ def targeting_row(
     }
 
 
-def evaluate(frame: pd.DataFrame, columns: list[str], seed: int) -> list[dict]:
-    """Fit every learner and diagnostic on one split and score it on the test."""
+def evaluate(
+    frame: pd.DataFrame,
+    columns: list[str],
+    seed: int,
+    build: Callable[[type[BaseLearner]], BaseLearner] = with_default_models,
+) -> list[dict]:
+    """Fit every learner and diagnostic on one split and score it on the test.
+
+    ``build`` turns a learner class into an unfitted learner, as in the
+    synthetic benchmark, so other base models can be swapped in.
+    """
     train = frame.sample(frac=TRAIN_FRACTION, random_state=seed)
     test = frame.drop(train.index)
     X_train, X_test = train[columns].values, test[columns].values
 
     rows = []
     for name, cls in {**LEARNERS, **DIAGNOSTICS}.items():
-        model = cls().fit(X_train, train["treatment"], train["outcome"])
+        model = build(cls).fit(X_train, train["treatment"], train["outcome"])
         predicted = model.predict_uplift(X_test)
         qini_auc = metrics.qini_auc(test["outcome"], test["treatment"], predicted)
         rows.append(

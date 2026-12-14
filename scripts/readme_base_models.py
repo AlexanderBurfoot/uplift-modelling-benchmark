@@ -1,7 +1,9 @@
 """Check the README's base-model section against the base-model results.
 
-The boosted-tree rows come from the main synthetic results, the linear and
-forest rows from results/base_model_results.csv, and each base model's
+The synthetic half is checked here and the Hillstrom half in
+readme_hillstrom_base_models.py. On synthetic data the boosted-tree rows
+come from the main synthetic results, the linear and forest rows from
+results/base_model_results.csv, and each base model's
 comparisons form their own Holm family. The ratio table is compared cell
 by cell, bold included, the survival table against counts of corrected
 p-values below SIGNIFICANCE, and every prose number against a claim.
@@ -13,6 +15,7 @@ from pathlib import Path
 
 import pandas as pd
 
+from scripts import readme_hillstrom_base_models as hillstrom
 from scripts.readme_common import (
     RESULTS,
     Claim,
@@ -294,8 +297,10 @@ def check_base_models(readme: str, results_dir: Path = RESULTS) -> tuple[list[st
     if not text:
         return [f"README has no '{HEADING}' section"], 0
     loaded = load(results_dir)
-    if isinstance(loaded, str):
-        return [loaded], 0
+    splits = hillstrom.load(results_dir)
+    for failed in (loaded, splits):
+        if isinstance(failed, str):
+            return [failed], 0
     results, comparisons = loaded
 
     pooled = summaries(results)
@@ -307,11 +312,13 @@ def check_base_models(readme: str, results_dir: Path = RESULTS) -> tuple[list[st
         *s_learner_claims(results, ratios, pehe),
         *between_claims(comparisons),
         *linear_claims(ratios),
+        *hillstrom.claims(splits),
     ]
     found = tables(text)
     checks = [
         check_ratio_table(found.get(RATIO_TABLE, []), ratios, comparisons),
         check_survival_table(found.get(SURVIVAL_TABLE, []), survivors(comparisons)),
+        hillstrom.check_table(found.get(hillstrom.TABLE, []), splits),
         check_prose("base-model", prose_of(text), claims),
     ]
     return [f for failures, _ in checks for f in failures], sum(n for _, n in checks)

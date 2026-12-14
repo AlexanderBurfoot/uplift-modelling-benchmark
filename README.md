@@ -127,7 +127,7 @@ T-learner on 14 of 20 seeds, but no gap between two uplift learners
 survives the correction in any scenario, that one included. Three seeds had put it ahead on the
 baseline; 20 seeds do not support that, which is the case for
 running them. On random forests instead of boosting it does lead on
-unbalanced arms, which the next section covers.
+unbalanced arms, which the base-model section below covers.
 
 **The S-learner is not the weak baseline it is usually described as.** It
 has the lowest PEHE of the four uplift learners in every scenario but the
@@ -137,8 +137,8 @@ dogs, though none of those leads survives the Holm correction. Its reputation
 comes from linear models, on which it ranks customers as the response model
 does; with gradient boosting over a 5-percentage-point effect, that failure
 mode does not appear. Its strength here belongs to gradient boosting,
-though, as the next section shows: on the two other base models tried, it
-is not the S-learner that does well.
+though, as the base-model section below shows: on the two other base
+models tried, it is not the S-learner that does well.
 
 **The DR-learner does not rescue the unbalanced case either.** It corrects
 its outcome models with each observed outcome, weighted by 1/(e(1−e)),
@@ -170,6 +170,96 @@ learners span zero.
 Full per-seed numbers are in `results/synthetic_results.csv`, the paired
 comparisons for every scenario in `results/synthetic_comparisons.csv`, and
 the control-only gap for every scenario in `results/synthetic_leak.csv`.
+
+## Results on Hillstrom
+
+**At the illustrative costs used here, targeting everyone maximises
+incremental visits but minimises profit, and it does so on all 20 splits.**
+Mailing every customer produces on average at least twice the incremental
+visits of any model's top 30%, and loses money doing it, because most of those emails go
+to people whose behaviour they do not change.
+
+The data is Kevin Hillstrom's email experiment, restricted to the women's
+email against no email: 42,693 customers, 50.1% treated, with a website
+visit in the following two weeks as the outcome and an overall visit rate
+of 12.9%.
+
+**The plain A/B result comes first.** On the full sample the email raised
+the probability of a visit by **0.0452 (95% CI ±0.0063)**. The interval is
+far from zero, so there is a real average effect for a model to find
+heterogeneity in. It says nothing about who that effect comes from, which
+is the question the rest of this section asks.
+
+Learners are fitted on 70% of customers and scored on the held-out 30%,
+repeated over 20 train/test splits. Qini area here is raw (incremental
+visits above random targeting, integrated over depth), not a fraction of
+the oracle as in the synthetic table: real data has no oracle to divide by,
+so the magnitudes are not comparable with that table, only the signs.
+
+| Strategy | Targets | Qini area, range | Beats response | Incremental visits, mean | Profit, mean | Profit, range |
+|---|---|---|---|---|---|---|
+| Response model | Top 30% | 0.9 to 32.0 | — | 113.0 | 34.4 | −73.0 to 99.9 |
+| S-learner | Top 30% | 35.4 to 60.3 | 20 of 20 | 145.6 | 99.1 | 55.9 to 147.4 |
+| T-learner | Top 30% | 36.1 to 61.3 | 20 of 20 | 146.3 | 100.0 | 35.2 to 153.4 |
+| X-learner | Top 30% | 40.3 to 62.9 | 20 of 20 | 143.9 | 94.2 | 49.1 to 155.1 |
+| DR-learner | Top 30% | 24.6 to 63.3 | 20 of 20 | 142.8 | 92.0 | 41.7 to 160.4 |
+| Target everyone | Everyone | — | — | 294.8 | −52.6 | −149.8 to 32.9 |
+
+Targeting everyone has no Qini area because it ranks nobody, and Qini
+measures a ranking. "Beats response" counts the splits on which a learner's
+Qini area exceeds the response model's on the same test customers.
+
+**All four uplift learners beat the response model on every split, and
+the ordering among them is unresolved at this sample size.** Their Qini
+ranges overlap almost entirely. Paired on the same test customers, the
+X-learner is ahead of the S-learner on 10 of the 20 splits, ahead of the
+T-learner on 14, and the S-learner is ahead of the T-learner on 15. The
+DR-learner is ahead of the S-learner on only 4 and of the X-learner on
+only 3. Those counts lean, but the splits reuse the same customers, so they
+are not independent results and a lean is not evidence that one learner is
+better. All of this is on gradient-boosted trees; the base-model section
+below shows which of it survives other base models.
+
+**The response model's Qini area is positive here, and the leak accounts
+for it.** It is above zero on all 20 splits. As on synthetic data, the
+response model learns from everyone's outcomes and ignores treatment, so
+with half the customers emailed, the treated customers' outcomes leak part
+of the effect into it. The same diagnostic tests this: fitted on the
+control arm alone, the model's Qini area runs from −19.1 to 11.2 across
+splits and is above zero on only 8 of the 20, while the ordinary response
+model is ahead of it on all 20, by 18.3 on average. Ranking by likelihood
+to visit without an email does no better than random targeting, so the
+other possible explanation, that the customers likeliest to visit anyway
+are also those an email moves, finds no support here. The response model
+still captures the fewest incremental visits of any ranking in the table.
+
+**Profit ranks the learners differently from Qini.** The T-learner has the
+highest mean profit of the four while trailing the S-learner on Qini in
+most splits. Profit reads the curve at one depth, the top 30%, while Qini
+integrates over every depth, so a learner can be best at one cut-off and
+worse across the rest. The profit gaps between the four learners are well
+inside their split-to-split ranges, so profit does not settle the ordering
+either.
+
+**The costs and values are invented.** Hillstrom publishes neither. At
+$0.10 per email and $2.00 per visit, break-even is 0.05 incremental visits
+per email sent; the average effect is 0.0452, so mailing everyone loses
+money in expectation, and a model profits only by finding the customers
+above that line. A value per visit of about $2.21 would bring mailing
+everyone to break-even. The visits half of the headline does not depend on
+these numbers; the profit half does. The profit columns show the shape of
+the decision, not a forecast.
+
+**What this cannot show.** Each customer was either emailed or not, so
+their individual effect is never observed, and on real data there is no
+PEHE, no effect correlation and no normalised Qini: only how rankings
+compare with each other and with random targeting. Whether any learner
+estimates individual effects accurately cannot be checked here. That is the
+question the synthetic benchmark exists to answer.
+
+Per-split numbers are in `results/hillstrom_results.csv`, the ranges
+(including the control-only diagnostic) in `results/hillstrom_stability.csv`
+and the A/B result in `results/hillstrom_ate.csv`.
 
 ## Does the base model matter?
 
@@ -234,110 +324,57 @@ not survive a change of base model.
   the X-learner. On linear models 11 do, 9 of them the collapsed S-learner
   losing to the other three.
 
-**Linear models look best here, for a reason that will not carry over.**
+**Linear models look best here, partly because of how the data is made.**
 The linear X- and DR-learners have the highest ratios in the table, 0.82
 on the baseline and 0.81 on unbalanced arms. The generator makes the true
 effect a linear function of the effect features on the probability scale,
 plus one interaction term, so a linear effect model is almost the true
-one. That says more about the generator than about linear models.
+one. Hillstrom, below, shows linear effect models doing well on real data
+too, so the generator is not the whole story, but it flatters them here.
 
-Which uplift learner ranks best is a property of the learner and its base
-model together, and a benchmark on one base model, this one included,
-cannot name a best learner. What carries across base models is the
-comparison with the response model.
+**On Hillstrom.** The same two base models were run on the 20 Hillstrom
+splits. Real data has no oracle, so the table gives each learner's mean
+Qini area and, in brackets, the splits on which it beats the response
+model on the same test customers. The splits share customers, so as in
+the Hillstrom section these are counts, not tests.
+
+| Learner | Mean Qini, boosting | Mean Qini, linear | Mean Qini, forest |
+|---|---|---|---|
+| Response model | 16.5 | 15.1 | 18.6 |
+| S-learner | 49.3 (20 of 20) | 15.1 (6 of 20) | 46.0 (20 of 20) |
+| T-learner | 45.3 (20 of 20) | 54.1 (20 of 20) | 45.4 (20 of 20) |
+| X-learner | 49.6 (20 of 20) | 52.3 (20 of 20) | 45.8 (20 of 20) |
+| DR-learner | 45.9 (20 of 20) | 52.4 (20 of 20) | 29.8 (16 of 20) |
+
+The Hillstrom section's headline, that all four uplift learners beat the
+response model on every split, holds only on boosting. On linear models
+the S-learner collapses here as it does on synthetic data, ahead of the
+response model on only 6 of the 20 splits, and on forests the DR-learner
+is ahead on 16, and it trails the S- and X-learners on all 20 splits and
+the T-learner on 19.
+
+Two findings hold on every base model. The response model is ahead of its
+control-only version on all 20 splits on each of them, so the leak
+explains its score whatever it is built on. And profit ranks the learners
+differently from Qini: on none of the 3 base models does the learner with
+the highest mean Qini area also have the highest mean profit.
+
+Linear effect models do well here too: the linear T-, X- and DR-learners
+have mean Qini areas of 52.3 to 54.1, against at most 49.6 for any other
+learner on any base model. The generator cannot explain that, though with
+splits that share customers it is a lean, not a result.
+
+**What to take from it.** Which uplift learner ranks best is a property of
+the learner and its base model together, on both datasets, and a benchmark
+on one base model, this one included, cannot name a best learner. What
+carries across base models is the comparison with the response model,
+with the linear S-learner the exception, and the leak that explains the
+response model's score.
 
 Per-seed numbers for the two added base models are in
-`results/base_model_results.csv`, and their paired comparisons in
-`results/base_model_comparisons.csv`.
-
-## Results on Hillstrom
-
-**At the illustrative costs used here, targeting everyone maximises
-incremental visits but minimises profit, and it does so on all 20 splits.**
-Mailing every customer produces on average at least twice the incremental
-visits of any model's top 30%, and loses money doing it, because most of those emails go
-to people whose behaviour they do not change.
-
-The data is Kevin Hillstrom's email experiment, restricted to the women's
-email against no email: 42,693 customers, 50.1% treated, with a website
-visit in the following two weeks as the outcome and an overall visit rate
-of 12.9%.
-
-**The plain A/B result comes first.** On the full sample the email raised
-the probability of a visit by **0.0452 (95% CI ±0.0063)**. The interval is
-far from zero, so there is a real average effect for a model to find
-heterogeneity in. It says nothing about who that effect comes from, which
-is the question the rest of this section asks.
-
-Learners are fitted on 70% of customers and scored on the held-out 30%,
-repeated over 20 train/test splits. Qini area here is raw (incremental
-visits above random targeting, integrated over depth), not a fraction of
-the oracle as in the synthetic table: real data has no oracle to divide by,
-so the magnitudes are not comparable with that table, only the signs.
-
-| Strategy | Targets | Qini area, range | Beats response | Incremental visits, mean | Profit, mean | Profit, range |
-|---|---|---|---|---|---|---|
-| Response model | Top 30% | 0.9 to 32.0 | — | 113.0 | 34.4 | −73.0 to 99.9 |
-| S-learner | Top 30% | 35.4 to 60.3 | 20 of 20 | 145.6 | 99.1 | 55.9 to 147.4 |
-| T-learner | Top 30% | 36.1 to 61.3 | 20 of 20 | 146.3 | 100.0 | 35.2 to 153.4 |
-| X-learner | Top 30% | 40.3 to 62.9 | 20 of 20 | 143.9 | 94.2 | 49.1 to 155.1 |
-| DR-learner | Top 30% | 24.6 to 63.3 | 20 of 20 | 142.8 | 92.0 | 41.7 to 160.4 |
-| Target everyone | Everyone | — | — | 294.8 | −52.6 | −149.8 to 32.9 |
-
-Targeting everyone has no Qini area because it ranks nobody, and Qini
-measures a ranking. "Beats response" counts the splits on which a learner's
-Qini area exceeds the response model's on the same test customers.
-
-**All four uplift learners beat the response model on every split, and
-the ordering among them is unresolved at this sample size.** Their Qini
-ranges overlap almost entirely. Paired on the same test customers, the
-X-learner is ahead of the S-learner on 10 of the 20 splits, ahead of the
-T-learner on 14, and the S-learner is ahead of the T-learner on 15. The
-DR-learner is ahead of the S-learner on only 4 and of the X-learner on
-only 3. Those counts lean, but the splits reuse the same customers, so they
-are not independent results and a lean is not evidence that one learner is
-better.
-
-**The response model's Qini area is positive here, and the leak accounts
-for it.** It is above zero on all 20 splits. As on synthetic data, the
-response model learns from everyone's outcomes and ignores treatment, so
-with half the customers emailed, the treated customers' outcomes leak part
-of the effect into it. The same diagnostic tests this: fitted on the
-control arm alone, the model's Qini area runs from −19.1 to 11.2 across
-splits and is above zero on only 8 of the 20, while the ordinary response
-model is ahead of it on all 20, by 18.3 on average. Ranking by likelihood
-to visit without an email does no better than random targeting, so the
-other possible explanation, that the customers likeliest to visit anyway
-are also those an email moves, finds no support here. The response model
-still captures the fewest incremental visits of any ranking in the table.
-
-**Profit ranks the learners differently from Qini.** The T-learner has the
-highest mean profit of the four while trailing the S-learner on Qini in
-most splits. Profit reads the curve at one depth, the top 30%, while Qini
-integrates over every depth, so a learner can be best at one cut-off and
-worse across the rest. The profit gaps between the four learners are well
-inside their split-to-split ranges, so profit does not settle the ordering
-either.
-
-**The costs and values are invented.** Hillstrom publishes neither. At
-$0.10 per email and $2.00 per visit, break-even is 0.05 incremental visits
-per email sent; the average effect is 0.0452, so mailing everyone loses
-money in expectation, and a model profits only by finding the customers
-above that line. A value per visit of about $2.21 would bring mailing
-everyone to break-even. The visits half of the headline does not depend on
-these numbers; the profit half does. The profit columns show the shape of
-the decision, not a forecast.
-
-**What this cannot show.** Each customer was either emailed or not, so
-their individual effect is never observed, and on real data there is no
-PEHE, no effect correlation and no normalised Qini: only how rankings
-compare with each other and with random targeting. Whether any learner
-estimates individual effects accurately cannot be checked here. That is the
-question the synthetic benchmark exists to answer.
-
-Per-split numbers are in `results/hillstrom_results.csv`, the ranges
-(including the control-only diagnostic) in `results/hillstrom_stability.csv`
-and the A/B result in `results/hillstrom_ate.csv`.
+`results/base_model_results.csv` and
+`results/hillstrom_base_model_results.csv`, and the synthetic paired
+comparisons in `results/base_model_comparisons.csv`.
 
 ## How large an experiment needs to be
 
@@ -412,7 +449,7 @@ so the declared floor is tested rather than assumed.
 ```bash
 python3 -m venv .venv && source .venv/bin/activate
 pip install -e ".[dev]"
-pytest                          # 251 tests, 1 skipped
+pytest                          # 262 tests, 1 skipped
 ```
 
 The editable install matters: the tests import `uplift`, and bare `pytest`
@@ -425,16 +462,17 @@ match `requirements-results.txt`:
 
 ```bash
 pip install -r requirements-results.txt
-python scripts/run_synthetic.py       # the synthetic section
-python scripts/run_hillstrom.py       # the Hillstrom section
-python scripts/run_power.py           # the sample-size section, synthetic
-python scripts/run_hillstrom_power.py # the sample-size section, Hillstrom
-python scripts/run_base_models.py     # the base-model section
+python scripts/run_synthetic.py             # the synthetic section
+python scripts/run_hillstrom.py             # the Hillstrom section
+python scripts/run_power.py                 # the sample-size section, synthetic
+python scripts/run_hillstrom_power.py       # the sample-size section, Hillstrom
+python scripts/run_base_models.py           # the base-model section, synthetic
+python scripts/run_hillstrom_base_models.py # the base-model section, Hillstrom
 ```
 
 The synthetic power run fits every learner on populations of up to
-1,280,000 and takes the best part of an hour. The base-model run takes
-about ten minutes, nearly all of it the random forests.
+1,280,000 and takes the best part of an hour. The two base-model runs
+take about ten minutes together, nearly all of it the random forests.
 
 The lock needs Python 3.12 or later, because its numpy and scipy do; it
 was produced on 3.14. Each run records the library versions, Python and
