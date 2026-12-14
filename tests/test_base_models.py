@@ -6,6 +6,7 @@ import numpy as np
 import pandas as pd
 import pytest
 
+from scripts.pinned_environment import reproduction_blockers
 from scripts.readme_base_models import FILES, check_base_models
 from scripts.readme_common import README
 from scripts.readme_synthetic import FILES as SYNTHETIC_FILES
@@ -25,6 +26,12 @@ from uplift.learners import (
 )
 
 COMMITTED = RESULTS / "base_model_results.csv"
+OFF_THE_LOCK = reproduction_blockers()
+# A forest run reproduces only on the platform that produced it as well.
+BLOCKERS = {
+    "linear": OFF_THE_LOCK,
+    "forest": reproduction_blockers(RESULTS / "base_model_environment.csv"),
+}
 PREDICTION_REPEATS = 20
 COMPARISONS_PER_FAMILY = len(SCENARIOS) * len(LEARNERS) * (len(LEARNERS) - 1) // 2
 
@@ -33,6 +40,11 @@ def default_models():
     return _default_classifier(), _default_regressor()
 
 
+def skip_if(blockers: list[str]) -> pytest.MarkDecorator:
+    return pytest.mark.skipif(bool(blockers), reason="; ".join(blockers))
+
+
+@skip_if(OFF_THE_LOCK)
 def test_building_from_the_default_base_models_reproduces_the_main_run():
     # Shows the rerun differs from the main benchmark only in the base model.
     scenario, seed = "unbalanced_arms", SEEDS[0]
@@ -140,7 +152,10 @@ def test_stale_comparisons_are_caught(readme, tmp_path):
     assert any("is stale" in failure for failure in failures)
 
 
-@pytest.mark.parametrize("name", list(BASE_MODELS))
+@pytest.mark.parametrize(
+    "name",
+    [pytest.param(name, marks=skip_if(BLOCKERS[name])) for name in BASE_MODELS],
+)
 def test_a_committed_seed_reproduces(name):
     # The forests fit on every core, so this also checks that parallel
     # fitting leaves the numbers unchanged.

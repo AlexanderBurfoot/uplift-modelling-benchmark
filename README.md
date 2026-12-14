@@ -449,7 +449,7 @@ so the declared floor is tested rather than assumed.
 ```bash
 python3 -m venv .venv && source .venv/bin/activate
 pip install -e ".[dev]"
-pytest                          # 262 tests, 1 skipped
+pytest                          # 270 tests, 1 skipped
 ```
 
 The editable install matters: the tests import `uplift`, and bare `pytest`
@@ -479,7 +479,14 @@ was produced on 3.14. Each run records the library versions, Python and
 operating system in `results/*_environment.csv`, and the README check fails
 if those records stop matching the lock. Python and the operating system
 are recorded but not enforced, so results can be regenerated on Windows,
-macOS or Linux; whether they then match to the last digit is untested.
+macOS or Linux, but not every number then matches. The committed results
+come from macOS on Apple silicon. On Linux on x86, with the same
+libraries, the random forests give different numbers: on the Hillstrom
+split the tests refit, one learner's Qini area moves by 0.5. The boosted
+and linear models matched on the seed and split refitted. Whether the
+forest numbers quoted above hold on Linux is untested. The tests that
+refit a committed run therefore run only under the lock, and the forest
+ones only on the operating system and processor that produced them.
 
 Hillstrom downloads on first run to `data/raw` and is not committed.
 

@@ -3,6 +3,7 @@
 import pandas as pd
 import pytest
 
+from scripts.pinned_environment import reproduction_blockers
 from scripts.readme_base_models import check_base_models
 from scripts.readme_common import README
 from scripts.run_base_models import BASE_MODEL, BASE_MODELS, builder
@@ -12,6 +13,12 @@ from uplift.learners import LEARNERS, _default_classifier, _default_regressor
 
 COMMITTED = RESULTS / "hillstrom_base_model_results.csv"
 SPLIT = SPLIT_SEEDS[2]
+OFF_THE_LOCK = reproduction_blockers()
+# A forest run reproduces only on the platform that produced it as well.
+BLOCKERS = {
+    "linear": OFF_THE_LOCK,
+    "forest": reproduction_blockers(RESULTS / "hillstrom_base_model_environment.csv"),
+}
 
 
 @pytest.fixture(scope="module")
@@ -23,6 +30,11 @@ def committed_split(path, seed: int) -> pd.DataFrame:
     return pd.read_csv(path).query("seed == @seed").reset_index(drop=True)
 
 
+def skip_if(blockers: list[str]) -> pytest.MarkDecorator:
+    return pytest.mark.skipif(bool(blockers), reason="; ".join(blockers))
+
+
+@skip_if(OFF_THE_LOCK)
 def test_building_from_the_default_base_models_reproduces_the_main_run(frame):
     build = builder(lambda: (_default_classifier(), _default_regressor()))
     rows = pd.DataFrame(evaluate(frame, feature_columns(frame), SPLIT, build))
@@ -30,7 +42,10 @@ def test_building_from_the_default_base_models_reproduces_the_main_run(frame):
     pd.testing.assert_frame_equal(rows, expected, rtol=1e-12)
 
 
-@pytest.mark.parametrize("name", list(BASE_MODELS))
+@pytest.mark.parametrize(
+    "name",
+    [pytest.param(name, marks=skip_if(BLOCKERS[name])) for name in BASE_MODELS],
+)
 def test_a_committed_split_reproduces(frame, name):
     build = builder(BASE_MODELS[name])
     rows = pd.DataFrame(evaluate(frame, feature_columns(frame), SPLIT, build))

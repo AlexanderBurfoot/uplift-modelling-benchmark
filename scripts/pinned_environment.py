@@ -7,9 +7,13 @@ next to its results, and ``check_records`` confirms those records still
 match the lock, so the README check can tell when the lock changed and
 the results did not.
 
-Python and the operating system are recorded but never enforced: results
-are regenerated on Windows, macOS and Linux alike, and the package
-versions are what is known to change them.
+Python and the operating system are recorded but never enforced, so
+results can be regenerated on Windows, macOS and Linux alike. They do not
+all reproduce across platforms, though: the random forests give different
+numbers on Linux on x86 than on macOS on Apple silicon, with identical
+libraries. ``reproduction_blockers`` says when a committed run cannot be
+expected to reproduce on this machine, so the tests that refit one skip
+rather than fail there.
 """
 
 from __future__ import annotations
@@ -27,6 +31,7 @@ COMMENT = "#"
 PYTHON = "python"
 PLATFORM = "platform"
 RECORDED_ONLY = (PYTHON, PLATFORM)
+PLATFORM_SEPARATOR = "-"
 RECORDS = [
     "synthetic_environment.csv",
     "hillstrom_environment.csv",
@@ -75,10 +80,15 @@ def mismatches(pins: dict[str, str], found: dict[str, str | None]) -> list[str]:
     ]
 
 
+def lock_mismatches(lock: Path = LOCK) -> list[str]:
+    """How the installed packages differ from the lock; empty when they match."""
+    pins = read_lock(lock)
+    return mismatches(pins, installed_versions(pins))
+
+
 def require_pinned_environment(lock: Path = LOCK) -> None:
     """Stop unless every package in the lock is installed at exactly its pin."""
-    pins = read_lock(lock)
-    problems = mismatches(pins, installed_versions(pins))
+    problems = lock_mismatches(lock)
     if problems:
         raise EnvironmentMismatch(
             "Installed libraries do not match "
@@ -128,3 +138,40 @@ def check_records(results_dir: Path, lock: Path = LOCK) -> list[str]:
         record = pd.read_csv(path, dtype=str)
         failures += [f"{name}: {problem}" for problem in record_mismatches(record, lock)]
     return failures
+
+
+def recorded_platform(record: Path) -> str:
+    """The platform an environment record says its run was produced on."""
+    frame = pd.read_csv(record, dtype=str)
+    return frame.loc[frame["component"] == PLATFORM, "version"].item()
+
+
+def platform_matches(
+    recorded: str, current: str | None = None, machine: str | None = None
+) -> bool:
+    """Whether this machine has the operating system and processor recorded.
+
+    Compares the system name that leads ``platform.platform()`` and the
+    processor named in it, not the system's version. False whenever the
+    record does not name this processor, so it errs towards skipping.
+    """
+    current = current or platform.platform()
+    machine = machine or platform.machine()
+    fields = recorded.split(PLATFORM_SEPARATOR)
+    return fields[0] == current.split(PLATFORM_SEPARATOR)[0] and machine in fields
+
+
+def reproduction_blockers(record: Path | None = None, lock: Path = LOCK) -> list[str]:
+    """Why a committed run cannot be expected to reproduce here; empty if it can.
+
+    Every run needs the lock. Pass a record for a run that also needs the
+    platform it was produced on, as the random forests do.
+    """
+    blockers = lock_mismatches(lock)
+    if record is not None:
+        recorded = recorded_platform(record)
+        if not platform_matches(recorded):
+            blockers.append(
+                f"{record.name} was produced on {recorded}, not {platform.platform()}"
+            )
+    return blockers

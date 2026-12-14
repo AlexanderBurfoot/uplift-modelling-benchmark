@@ -4,6 +4,7 @@ None of these depend on which versions happen to be installed: CI installs
 whatever pyproject allows, not the lock, and must still pass.
 """
 
+import platform
 from importlib import metadata
 
 import pandas as pd
@@ -17,14 +18,20 @@ from scripts.pinned_environment import (
     EnvironmentMismatch,
     check_records,
     environment_record,
+    lock_mismatches,
+    platform_matches,
     read_lock,
     record_mismatches,
+    recorded_platform,
+    reproduction_blockers,
     require_pinned_environment,
 )
 from scripts.readme_common import RESULTS
 
 RESULT_LIBRARIES = {"numpy", "pandas", "scikit-learn", "scipy"}
 NO_SUCH_VERSION = "0.0.0"
+MAC = "macOS-15.5-arm64-arm-64bit-Mach-O"
+LINUX = "Linux-6.8.0-1021-azure-x86_64-with-glibc2.39"
 
 
 def write_lock(directory, lines: list[str]):
@@ -93,3 +100,49 @@ def test_a_missing_record_is_caught(tmp_path):
 
 def test_the_committed_results_were_produced_under_the_lock():
     assert check_records(RESULTS, LOCK) == []
+
+
+@pytest.mark.parametrize(
+    ("recorded", "current", "machine", "expected"),
+    [
+        (MAC, "macOS-26.1-arm64-arm-64bit-Mach-O", "arm64", True),
+        (MAC, "macOS-15.5-x86_64-i386-64bit-Mach-O", "x86_64", False),
+        (MAC, LINUX, "x86_64", False),
+        (LINUX, "Linux-6.11.0-1018-azure-x86_64-with-glibc2.39", "x86_64", True),
+        (LINUX, "Linux-6.8.0-aarch64-with-glibc2.39", "aarch64", False),
+    ],
+)
+def test_a_platform_matches_on_system_and_processor_not_version(
+    recorded, current, machine, expected
+):
+    assert platform_matches(recorded, current, machine) is expected
+
+
+def write_record(directory, platform_name: str):
+    path = directory / "environment.csv"
+    pd.DataFrame(
+        {"component": ["numpy", PLATFORM], "version": ["2.5.3", platform_name]}
+    ).to_csv(path, index=False)
+    return path
+
+
+def test_the_recorded_platform_is_read_from_the_record(tmp_path):
+    assert recorded_platform(write_record(tmp_path, LINUX)) == LINUX
+
+
+def test_nothing_blocks_a_rerun_on_the_lock_and_the_recorded_platform(tmp_path):
+    lock = write_lock(tmp_path, [f"numpy=={metadata.version('numpy')}"])
+    here = write_record(tmp_path, platform.platform())
+    assert lock_mismatches(lock) == []
+    assert reproduction_blockers(here, lock) == []
+
+
+def test_a_rerun_is_blocked_off_the_lock_or_off_the_recorded_platform(tmp_path):
+    lock = write_lock(tmp_path, [f"numpy=={NO_SUCH_VERSION}"])
+    assert reproduction_blockers(lock=lock) == [
+        f"numpy: lock pins {NO_SUCH_VERSION}, found {metadata.version('numpy')}"
+    ]
+    elsewhere = write_record(tmp_path, "Plan9-4-mips")
+    matching = write_lock(tmp_path, [f"numpy=={metadata.version('numpy')}"])
+    blockers = reproduction_blockers(elsewhere, matching)
+    assert len(blockers) == 1 and "Plan9-4-mips" in blockers[0]

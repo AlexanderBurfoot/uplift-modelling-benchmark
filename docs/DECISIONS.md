@@ -477,12 +477,32 @@ results were regenerated for both:
   since every tree is seeded. A test checks that repeated predictions are
   identical on tied data, which a plain parallel forest fails.
 
+## 2026-12-14 — Forest results depend on the platform
+
+The first CI run of the base-model tests failed: refitted on Linux on
+x86, the forest seed and split differed from the committed results,
+produced on macOS on Apple silicon. Spearman moved in the fourth decimal
+and one Hillstrom Qini area by 0.5. The libraries are not the cause: the
+same tests pass on macOS with CI's exact versions (scikit-learn 1.10.0,
+numpy 2.5.5, pandas 3.1.2). The boosted and linear refits matched on
+Linux under scikit-learn 1.10; on Python 3.10, where CI gets 1.7.2, the
+boosted ones did not.
+
+The tests that refit a committed run now skip off the lock, and the forest
+ones also skip unless the operating system and processor match those in
+the run's environment record. Skipping was chosen over a tolerance: a
+tolerance loose enough for 0.5 on a Qini area would no longer catch a
+change in the code. The platform stays recorded rather than enforced
+for runs, so results can still be regenerated anywhere; the README now
+says the forest numbers may differ off macOS.
+
 ## Open
 
 - Uplift trees not implemented. Deliberate scope cut for the first version.
 - Tick Size Pilot (randomised US equity tick-size experiment, 2016-2018) as a
   second real dataset. Assignment data is a single free file from FINRA;
   outcome data is the open question, and delisted tickers are the risk.
-- A CI job that regenerates the synthetic and Hillstrom results under the
-  lock and compares them with the committed files. Set aside for now; it
-  would answer whether results match across operating systems.
+- A CI job that regenerates the results under the lock and compares them
+  with the committed files. Set aside for now. Forest results are known
+  to differ on Linux; it would show whether the README's forest numbers
+  still hold there, and whether anything else differs.
