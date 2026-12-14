@@ -27,7 +27,10 @@ classifiers = [
 
 [project.optional-dependencies]
 dev = ["pytest>=7.4", "ruff>=0.4"]
-reference = ["causalml>=0.14", "scikit-uplift>=0.5"]
+# For tests/test_reference.py only. causalml 0.18 needs Python 3.11 or 3.12
+# and scikit-learn below 1.10, so install it with requirements-results.txt
+# in its own environment; the test file's docstring has the commands.
+reference = ["causalml>=0.18"]
 
 [tool.setuptools.packages.find]
 include = ["uplift*"]

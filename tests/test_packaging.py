@@ -26,12 +26,19 @@ def declared_floor() -> tuple[int, int]:
     return int(match.group(1)), int(match.group(2))
 
 
+NOT_OURS = {"venv", "build", ".git"}
+
+
+def is_ours(path: Path) -> bool:
+    """False inside build output, git internals or any virtual environment,
+    including side environments such as .venv-reference."""
+    return not any(
+        part in NOT_OURS or part.startswith(".venv") for part in path.parts
+    )
+
+
 def source_files() -> list[Path]:
-    return [
-        path
-        for path in ROOT.rglob("*.py")
-        if not any(part in {".venv", "venv", "build", ".git"} for part in path.parts)
-    ]
+    return [path for path in ROOT.rglob("*.py") if is_ours(path)]
 
 
 @pytest.mark.parametrize("path", source_files(), ids=lambda p: str(p.relative_to(ROOT)))

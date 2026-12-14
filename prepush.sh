@@ -8,13 +8,18 @@ set -uo pipefail
 cd "$(dirname "$0")"
 fail=0
 
+# The project venv, so the checks use the locked libraries the results were
+# produced with. Override with PYTHON=...; falls back to python3 without one.
+PY="${PYTHON:-.venv/bin/python}"
+[ -x "$PY" ] || PY=python3
+
 section() { printf '\n=== %s ===\n' "$1"; }
 ok()      { printf '  ok    %s\n' "$1"; }
 bad()     { printf '  FAIL  %s\n' "$1"; fail=$((fail + 1)); }
 note()    { printf '  note  %s\n' "$1"; }
 
 section "tests"
-if python3 -m pytest >/tmp/pytest.log 2>&1; then
+if "$PY" -m pytest >/tmp/pytest.log 2>&1; then
   ok "$(tail -1 /tmp/pytest.log)"
 else
   bad "pytest failed; see /tmp/pytest.log"
@@ -22,13 +27,13 @@ else
 fi
 
 section "lint"
-if ruff check . >/tmp/ruff.log 2>&1; then ok "ruff clean"; else bad "ruff errors"; cat /tmp/ruff.log; fi
+if "$PY" -m ruff check . >/tmp/ruff.log 2>&1; then ok "ruff clean"; else bad "ruff errors"; cat /tmp/ruff.log; fi
 
 section "README numbers match committed results"
-if python3 scripts/check_readme_claims.py; then :; else bad "README/results mismatch"; fi
+if "$PY" scripts/check_readme_claims.py; then :; else bad "README/results mismatch"; fi
 
 section "package imports from a clean interpreter"
-if python3 -c "import uplift; assert uplift.__version__" 2>/dev/null; then
+if "$PY" -c "import uplift; assert uplift.__version__" 2>/dev/null; then
   ok "import uplift"
 else
   bad "package does not import"

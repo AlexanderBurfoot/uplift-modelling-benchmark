@@ -1,0 +1,139 @@
+"""Check the learners against causalml's implementations of the same methods.
+
+The other learner tests only show that the code is self-consistent. These
+fit causalml's learners with the same gradient-boosting base models on the
+same data and require the same answer, so a misreading of a method would
+have to be shared with an independent implementation to pass.
+
+Skipped unless causalml is installed. causalml 0.18 ships wheels for
+Python 3.11 and 3.12 only and does not import under scikit-learn 1.10, so
+these run in a separate environment built on the result lock:
+
+    python3.12 -m venv .venv-reference
+    .venv-reference/bin/pip install -e ".[dev,reference]" -r requirements-results.txt
+    .venv-reference/bin/python -m pytest tests/test_reference.py
+"""
+
+import warnings
+
+import numpy as np
+import pytest
+
+with warnings.catch_warnings():
+    warnings.simplefilter("ignore")
+    meta = pytest.importorskip("causalml.inference.meta")
+
+from scipy.stats import pearsonr  # noqa: E402
+from sklearn.model_selection import KFold  # noqa: E402
+
+from uplift.dgp import feature_columns, generate  # noqa: E402
+from uplift.learners import (  # noqa: E402
+    DRLearner,
+    TLearner,
+    XLearner,
+    _default_classifier,
+    _default_regressor,
+    dr_pseudo_outcome,
+)
+
+POPULATION = 20_000
+TRAIN_FRACTION = 0.7
+SEED = 3
+# causalml's DR-learner rotates three folds: one unused here (it would fit
+# a propensity model, but the propensity is known), one for the outcome
+# models, one for the effect model, and averages the three effect models.
+CAUSALML_FOLDS = 3
+# Ours ranks people at least about as well as causalml's DR-learner. Each
+# fit is one draw, so a small allowance separates design from noise.
+RANKING_ALLOWANCE = 0.05
+
+
+@pytest.fixture(scope="module", params=[0.5, 0.15], ids=["balanced", "15pct_treated"])
+def experiment(request):
+    frame = generate(n=POPULATION, treatment_share=request.param, seed=SEED)
+    columns = feature_columns(frame)
+    train = frame.sample(frac=TRAIN_FRACTION, random_state=0)
+    test = frame.drop(train.index)
+    X = train[columns].values
+    treatment, y = train["treatment"].values, train["outcome"].values
+    return X, treatment, y, test[columns].values, test["tau"].values
+
+
+def test_t_learner_matches_causalml_exactly(experiment):
+    X, treatment, y, X_test, _ = experiment
+    ours = TLearner().fit(X, treatment, y).predict_uplift(X_test)
+    theirs = meta.BaseTClassifier(learner=_default_classifier())
+    theirs.fit(X, treatment, y)
+    np.testing.assert_allclose(ours, theirs.predict(X_test).ravel(), atol=1e-12)
+
+
+def test_x_learner_matches_causalml_exactly_given_the_same_propensity(experiment):
+    """causalml fits a propensity model unless given one; the known treated
+    share is passed to both, so any difference is in the method itself."""
+    X, treatment, y, X_test, _ = experiment
+    share = treatment.mean()
+    ours = XLearner().fit(X, treatment, y).predict_uplift(X_test)
+    theirs = meta.BaseXClassifier(
+        outcome_learner=_default_classifier(), effect_learner=_default_regressor()
+    )
+    theirs.fit(X, treatment, y, p=np.full(len(X), share))
+    predicted = theirs.predict(X_test, p=np.full(len(X_test), share)).ravel()
+    np.testing.assert_allclose(ours, predicted, atol=1e-12)
+
+
+def causalml_dr(X, treatment, y, share):
+    """causalml's DR-learner with regressors throughout and the known share.
+
+    It calls predict(), not predict_proba(), on its outcome models, so they
+    have to be regressors; a classifier would return class labels.
+    """
+    model = meta.BaseDRLearner(
+        control_outcome_learner=_default_regressor(),
+        treatment_outcome_learner=_default_regressor(),
+        treatment_effect_learner=_default_regressor(),
+    )
+    model.fit(X, treatment, y, p=np.full(len(X), share), seed=0)
+    return model
+
+
+def dr_in_causalml_layout(X, treatment, y, share, X_test):
+    """Our pseudo-outcome inside causalml's fold rotation, for a like-for-like check."""
+    splitter = KFold(CAUSALML_FOLDS, shuffle=True, random_state=0)
+    folds = [rows for _, rows in splitter.split(y)]
+    predictions = []
+    for fold in range(CAUSALML_FOLDS):
+        outcome_rows = folds[(fold + 1) % CAUSALML_FOLDS]
+        effect_rows = folds[(fold + 2) % CAUSALML_FOLDS]
+        arms = {}
+        for arm in (0, 1):
+            rows = outcome_rows[treatment[outcome_rows] == arm]
+            arms[arm] = _default_regressor().fit(X[rows], y[rows]).predict(X[effect_rows])
+        pseudo = dr_pseudo_outcome(
+            arms[0], arms[1], treatment[effect_rows], y[effect_rows], share
+        )
+        effect = _default_regressor().fit(X[effect_rows], pseudo)
+        predictions.append(effect.predict(X_test))
+    return np.mean(predictions, axis=0)
+
+
+def test_dr_pseudo_outcome_matches_causalml_exactly_in_its_fold_layout(experiment):
+    """Our fold design differs from causalml's, so the learners cannot be
+    compared directly. Placed in causalml's layout, our pseudo-outcome has
+    to reproduce its predictions exactly."""
+    X, treatment, y, X_test, _ = experiment
+    share = treatment.mean()
+    theirs = causalml_dr(X, treatment, y, share).predict(X_test).ravel()
+    ours = dr_in_causalml_layout(X, treatment, y, share, X_test)
+    np.testing.assert_allclose(ours, theirs, atol=1e-12)
+
+
+def test_our_dr_design_ranks_the_true_effect_as_well_as_causalmls(experiment):
+    """DR predictions are noisy, so two valid fold designs disagree person by
+    person. What must hold is that ours tracks the true effect at least as
+    well, give or take a single draw's noise."""
+    X, treatment, y, X_test, tau = experiment
+    share = treatment.mean()
+    ours = DRLearner().fit(X, treatment, y).predict_uplift(X_test)
+    theirs = causalml_dr(X, treatment, y, share).predict(X_test).ravel()
+    ours_tracks = pearsonr(ours, tau).statistic
+    assert ours_tracks >= pearsonr(theirs, tau).statistic - RANKING_ALLOWANCE

@@ -4,12 +4,13 @@ The most common way a portfolio repo embarrasses its author is a README
 quoting numbers from a run that no longer matches the code. This compares
 every number the README reports with the results files:
 
-    synthetic section   results/synthetic_{results,comparisons}.csv
-    Hillstrom section   results/hillstrom_{results,stability,ate}.csv
+    synthetic section    results/synthetic_{results,comparisons,leak}.csv
+    Hillstrom section    results/hillstrom_{results,stability,ate}.csv
+    sample-size section  results/{power,hillstrom_power}_{results,summary}.csv
 
-In both sections every number must be accounted for: a number that no check
+In every section every number must be accounted for: a number that no check
 covers is itself a failure, so new prose cannot slip past. The checks live
-in readme_synthetic.py and readme_hillstrom.py.
+in readme_synthetic.py, readme_hillstrom.py and readme_power.py.
 
 It also requires each results environment record to match
 requirements-results.txt, so a lock changed without regenerating the
@@ -30,9 +31,14 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 from scripts.pinned_environment import LOCK, RECORDS, check_records  # noqa: E402
 from scripts.readme_common import README, RESULTS  # noqa: E402
 from scripts.readme_hillstrom import check_hillstrom  # noqa: E402
+from scripts.readme_power import check_power  # noqa: E402
 from scripts.readme_synthetic import check_synthetic  # noqa: E402
 
-CHECKS = [("synthetic", check_synthetic), ("Hillstrom", check_hillstrom)]
+CHECKS = [
+    ("synthetic", check_synthetic),
+    ("Hillstrom", check_hillstrom),
+    ("sample-size", check_power),
+]
 
 
 def main() -> int:

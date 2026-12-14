@@ -54,6 +54,19 @@ def _download(destination: Path) -> None:
     frame.to_csv(destination, index=False)
 
 
+def _check_request(treatment_segment: str, outcome: str) -> None:
+    """Refuse an arm or outcome the two-arm, binary-outcome setup cannot use."""
+    if treatment_segment not in SEGMENTS[:2]:
+        raise ValueError(f"treatment_segment must be one of {SEGMENTS[:2]}")
+    if outcome == "spend":
+        raise ValueError(
+            "outcome='spend' is not supported: spend is continuous and the "
+            "learners fit classifiers. Use 'visit' or 'conversion'."
+        )
+    if outcome not in _BINARY_OUTCOMES:
+        raise ValueError(f"outcome must be one of {_BINARY_OUTCOMES}")
+
+
 def load_hillstrom(
     treatment_segment: str = "Womens E-Mail",
     outcome: str = "visit",
@@ -78,16 +91,7 @@ def load_hillstrom(
     Returns:
         A frame with feature columns plus ``treatment`` and ``outcome``.
     """
-    if treatment_segment not in SEGMENTS[:2]:
-        raise ValueError(f"treatment_segment must be one of {SEGMENTS[:2]}")
-    if outcome == "spend":
-        raise ValueError(
-            "outcome='spend' is not supported: spend is continuous and the "
-            "learners fit classifiers. Use 'visit' or 'conversion'."
-        )
-    if outcome not in _BINARY_OUTCOMES:
-        raise ValueError(f"outcome must be one of {_BINARY_OUTCOMES}")
-
+    _check_request(treatment_segment, outcome)
     destination = Path(path) if path else _CACHE
     if not destination.exists():
         _download(destination)

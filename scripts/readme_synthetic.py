@@ -53,7 +53,7 @@ RATIO_ROWS = {
     "sleeping dogs": "sleeping_dogs",
     "Small effect": "small_effect",
 }
-RATIO_COLUMNS = ["response", "s-learner", "t-learner", "x-learner"]
+RATIO_COLUMNS = ["response", "s-learner", "t-learner", "x-learner", "dr-learner"]
 
 # The scenarios where anything is measurable, as the comparison table names them.
 COMPARISON_SCENARIOS = {
@@ -65,6 +65,9 @@ COMPARISON_LABELS = {
     "T − S": "t-learner minus s-learner",
     "X − S": "x-learner minus s-learner",
     "X − T": "x-learner minus t-learner",
+    "DR − S": "dr-learner minus s-learner",
+    "DR − T": "dr-learner minus t-learner",
+    "DR − X": "dr-learner minus x-learner",
 }
 FILES = ["synthetic_results.csv", "synthetic_comparisons.csv", "synthetic_leak.csv"]
 
@@ -261,6 +264,40 @@ def leak_claims(computed: pd.Series, leak: pd.DataFrame) -> list[Claim]:
     ]
 
 
+def ipw_weight(treatment_share: float) -> float:
+    """The DR-learner's weight on an outcome residual, 1/(e(1-e))."""
+    return 1 / (treatment_share * (1 - treatment_share))
+
+
+def dr_claims(results: pd.DataFrame, comparisons: pd.DataFrame) -> list[Claim]:
+    """The DR-learner paragraph's numbers, and the X-learner's baseline lead."""
+    ratio = summarise(results)["qini_vs_oracle"]
+    x_over_t = comparisons.loc[("baseline", "x-learner minus t-learner")]
+    unbalanced = SCENARIOS["unbalanced_arms"]["treatment_share"]
+    return [
+        (
+            r"leads the T-learner on (\d+) of (\d+) seeds",
+            [x_over_t["seeds_ahead"], x_over_t["seeds"]],
+        ),
+        (
+            r"weighted by 1/\(e\(1−e\)\), which is (\d) on balanced arms but about "
+            r"(\d\.\d) at (\d+)% treated",
+            [
+                ipw_weight(SCENARIOS["baseline"]["treatment_share"]),
+                ipw_weight(unbalanced),
+                unbalanced * PERCENT,
+            ],
+        ),
+        (
+            r"Its ratio there is (\d\.\d\d) against the S-learner's (\d\.\d\d)",
+            [
+                ratio[("unbalanced_arms", "dr-learner")],
+                ratio[("unbalanced_arms", "s-learner")],
+            ],
+        ),
+    ]
+
+
 def prose_claims(
     results: pd.DataFrame, comparisons: pd.DataFrame, leak: pd.DataFrame
 ) -> list[Claim]:
@@ -303,6 +340,7 @@ def prose_claims(
             r"all (\d+) of this scenario's paired intervals between learners span zero",
             [constant_spanning],
         ),
+        *dr_claims(results, comparisons),
         (r"(\d+) seeds", [seeds]),
     ]
 

@@ -48,7 +48,6 @@ RESULTS = Path(__file__).resolve().parent.parent / "results"
 POPULATION = 20_000
 SEEDS = tuple(range(20))
 TRAIN_FRACTION = 0.7
-TARGET_FRACTION = 0.3
 CONFIDENCE = 0.95
 SIGNIFICANCE = 1 - CONFIDENCE
 ORACLE = "oracle"
@@ -91,9 +90,6 @@ def evaluate(scenario: str, params: dict, n: int, seed: int) -> list[dict]:
                 "qini_vs_oracle": metrics.qini_coefficient(
                     test["outcome"], test["treatment"], predicted, test["tau"]
                 ),
-                "incremental_top_30pct": metrics.incremental_at_k(
-                    test["outcome"], test["treatment"], predicted, TARGET_FRACTION
-                ),
             }
         )
 
@@ -107,9 +103,6 @@ def evaluate(scenario: str, params: dict, n: int, seed: int) -> list[dict]:
             "pehe": 0.0,
             "qini_auc": metrics.qini_auc(test["outcome"], test["treatment"], test["tau"]),
             "qini_vs_oracle": 1.0,
-            "incremental_top_30pct": metrics.incremental_at_k(
-                test["outcome"], test["treatment"], test["tau"], TARGET_FRACTION
-            ),
         }
     )
     return rows

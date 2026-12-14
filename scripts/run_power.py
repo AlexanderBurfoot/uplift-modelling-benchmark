@@ -98,10 +98,12 @@ def gaps(by_seed: pd.DataFrame) -> dict[str, pd.Series]:
 
     A ranking's Qini area is already its gain over random targeting. Pairs
     read "later minus earlier", as in the synthetic comparisons. The
-    control-only diagnostic is left out, as it is there.
+    control-only diagnostic is left out, as it is there. The oracle is
+    included where there is one, which real data never has.
     """
     learners = [name for name in LEARNERS if name in by_seed.columns]
-    found = {f"{name} minus {RANDOM}": by_seed[name] for name in [*learners, ORACLE]}
+    rankings = [*learners, ORACLE] if ORACLE in by_seed.columns else learners
+    found = {f"{name} minus {RANDOM}": by_seed[name] for name in rankings}
     for earlier, later in combinations(learners, 2):
         found[f"{later} minus {earlier}"] = by_seed[later] - by_seed[earlier]
     return found

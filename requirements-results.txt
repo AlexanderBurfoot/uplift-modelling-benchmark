@@ -20,7 +20,9 @@ pandas==3.0.6
 scikit-learn==1.9.1
 scipy==1.18.1
 
-# Dependencies of the four above.
+# Dependencies of the four above on macOS and Linux. On Windows pandas also
+# installs tzdata, left unpinned: it holds time zone data, which no result
+# depends on, and the run scripts only check the packages listed here.
 cloudpickle==3.1.2
 joblib==1.6.0
 narwhals==2.26.0

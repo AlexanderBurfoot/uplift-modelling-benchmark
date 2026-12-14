@@ -20,8 +20,22 @@ from sklearn.ensemble import (
     HistGradientBoostingClassifier,
     HistGradientBoostingRegressor,
 )
+from sklearn.model_selection import StratifiedKFold
 
-__all__ = ["SLearner", "TLearner", "XLearner", "ResponseModel", "ControlResponseModel"]
+__all__ = [
+    "SLearner",
+    "TLearner",
+    "XLearner",
+    "DRLearner",
+    "ResponseModel",
+    "ControlResponseModel",
+    "dr_pseudo_outcome",
+]
+
+# Folds for cross-fitting the DR-learner's outcome models, and the seed that
+# assigns customers to them.
+CROSS_FIT_FOLDS = 2
+CROSS_FIT_SEED = 0
 
 
 def _default_classifier():
@@ -216,8 +230,81 @@ class XLearner(BaseLearner):
         return g * self.tau0_.predict(X) + (1.0 - g) * self.tau1_.predict(X)
 
 
+def dr_pseudo_outcome(mu0, mu1, treatment, y, propensity: float) -> np.ndarray:
+    """Doubly robust estimate of each person's effect.
+
+        phi = mu1 - mu0 + (T - e) / (e (1 - e)) * (Y - mu_T)
+
+    The second term corrects the outcome models' error with the observed
+    outcome, weighted by the inverse of the assignment probability. Given
+    x, its expectation is the true effect whatever the outcome models get
+    wrong, provided e is the true probability of treatment, which a
+    randomised experiment fixes.
+    """
+    treatment = np.asarray(treatment, dtype=float)
+    own_arm = np.where(treatment == 1, mu1, mu0)
+    weight = (treatment - propensity) / (propensity * (1.0 - propensity))
+    return mu1 - mu0 + weight * (np.asarray(y, dtype=float) - own_arm)
+
+
+class DRLearner(BaseLearner):
+    """Doubly robust learner: regresses a corrected effect estimate on X.
+
+    Outcome models per arm, as in the T-learner, give each observation a
+    pseudo-outcome (see :func:`dr_pseudo_outcome`), and an effect model is
+    fitted to those. The correction uses the known assignment probability,
+    so the pseudo-outcomes stay unbiased where the outcome models are wrong.
+
+    Cross-fitted: an observation's pseudo-outcome comes from outcome models
+    fitted on the other fold. Fitted on the same rows they would already
+    have seen its outcome, the residual would shrink, and part of the
+    correction would be lost.
+
+    Expected cost: the weight 1/(e(1-e)) is 4 on balanced arms but about
+    7.8 at 15% treated, so the pseudo-outcomes are noisiest exactly where
+    the arms are unbalanced.
+    """
+
+    name = "dr-learner"
+
+    def __init__(self, outcome_model=None, effect_model=None, propensity=None):
+        self.outcome_model = outcome_model or _default_classifier()
+        self.effect_model = effect_model or _default_regressor()
+        self.propensity = propensity
+
+    def fit(self, X, treatment, y):
+        X, treatment, y = self._check(X, treatment, y)
+        if self.propensity is None:
+            self.propensity_ = float(treatment.mean())
+        else:
+            self.propensity_ = float(self.propensity)
+
+        pseudo = np.empty(len(y))
+        folds = StratifiedKFold(
+            CROSS_FIT_FOLDS, shuffle=True, random_state=CROSS_FIT_SEED
+        )
+        for fit_rows, score_rows in folds.split(X, treatment):
+            pseudo[score_rows] = self._cross_fitted(X, treatment, y, fit_rows, score_rows)
+        self.effect_model_ = clone(self.effect_model).fit(X, pseudo)
+        return self
+
+    def _cross_fitted(self, X, treatment, y, fit_rows, score_rows) -> np.ndarray:
+        """Pseudo-outcomes for ``score_rows``, from models fitted on ``fit_rows``."""
+        arms = {}
+        for arm in (0, 1):
+            rows = fit_rows[treatment[fit_rows] == arm]
+            model = clone(self.outcome_model).fit(X[rows], y[rows])
+            arms[arm] = _positive_proba(model, X[score_rows])
+        return dr_pseudo_outcome(
+            arms[0], arms[1], treatment[score_rows], y[score_rows], self.propensity_
+        )
+
+    def predict_uplift(self, X) -> np.ndarray:
+        return self.effect_model_.predict(_as_array(X))
+
+
 LEARNERS = {
-    cls.name: cls for cls in (ResponseModel, SLearner, TLearner, XLearner)
+    cls.name: cls for cls in (ResponseModel, SLearner, TLearner, XLearner, DRLearner)
 }
 
 # Fitted and scored alongside the learners but never compared with them.

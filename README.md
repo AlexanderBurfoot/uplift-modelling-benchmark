@@ -22,11 +22,15 @@ learner ranks best" into "which learner fails, when, and why".
 | Module | Contents |
 |---|---|
 | `uplift/dgp.py` | Synthetic randomised experiment with known individual effects |
-| `uplift/learners.py` | S-, T- and X-learners, plus a response model as the comparison |
+| `uplift/learners.py` | S-, T-, X- and doubly robust (DR) learners, plus a response model as the comparison |
 | `uplift/metrics.py` | Qini curve and area; PEHE and effect correlation as oracle metrics |
 | `uplift/data.py` | Hillstrom email experiment loader |
 
-The learners are written from their definitions rather than imported. The
+The learners are written from their definitions rather than imported, and
+`tests/test_reference.py` checks them against causalml's implementations:
+the T- and X-learners agree with causalml's to the last digit, and the
+DR-learner's pseudo-outcome reproduces causalml's predictions exactly when
+placed in causalml's fold layout. The
 response model is not an uplift model at all: it predicts who converts, which
 is what gets built when nobody has thought about the difference, and showing
 where it misleads is the most useful single result below.
@@ -42,13 +46,13 @@ that beats every other learner in its row after the Holm correction
 explained below; at this sample size none does. A dash marks a ratio that
 does not exist, because the oracle has nothing to rank.
 
-| Scenario | Response | S-learner | T-learner | X-learner |
-|---|---|---|---|---|
-| Baseline (5pp effect, balanced arms) | 0.26 | 0.66 | 0.56 | 0.69 |
-| Constant effect for everyone | — | — | — | — |
-| Unbalanced arms (15% treated) | 0.02 | 0.60 | 0.42 | 0.43 |
-| 25% sleeping dogs | 0.04 | 0.31 | 0.19 | 0.24 |
-| Small effect (1pp) | 0.28 | 0.15 | 0.52 | 0.64 |
+| Scenario | Response | S-learner | T-learner | X-learner | DR-learner |
+|---|---|---|---|---|---|
+| Baseline (5pp effect, balanced arms) | 0.26 | 0.66 | 0.56 | 0.69 | 0.69 |
+| Constant effect for everyone | — | — | — | — | — |
+| Unbalanced arms (15% treated) | 0.02 | 0.60 | 0.42 | 0.43 | 0.46 |
+| 25% sleeping dogs | 0.04 | 0.31 | 0.19 | 0.24 | 0.26 |
+| Small effect (1pp) | 0.28 | 0.15 | 0.52 | 0.64 | 0.56 |
 
 The ratios say how good each ranking is, not whether two learners differ.
 For that, the table below takes the difference in raw Qini area between two
@@ -59,9 +63,9 @@ scenarios where anything is measurable; the other two are nulls, explained
 below.
 
 Each difference also gets a paired t-test, and its p-value is
-Holm-corrected across all 30 learner-against-learner comparisons in the 5
+Holm-corrected across all 50 learner-against-learner comparisons in the 5
 scenarios together, because the findings below are picked from all of them
-at once. Uncorrected, about 1.5 of the 30 would fall below 5% by chance.
+at once. Uncorrected, about 2.5 of the 50 would fall below 5% by chance.
 The last column is the corrected p-value, and a difference is claimed only
 where it is below 0.05.
 
@@ -69,21 +73,30 @@ where it is below 0.05.
 |---|---|---|---|---|---|
 | Baseline | T − S | −4.2 | ±4.8 | 7 of 20 | 1.00 |
 | Baseline | X − S | 1.4 | ±3.7 | 12 of 20 | 1.00 |
-| Baseline | X − T | 5.6 | ±3.2 | 14 of 20 | 0.03 |
-| Unbalanced arms | T − S | −2.3 | ±1.9 | 6 of 20 | 0.38 |
-| Unbalanced arms | X − S | −2.2 | ±1.6 | 5 of 20 | 0.21 |
+| Baseline | X − T | 5.6 | ±3.2 | 14 of 20 | 0.06 |
+| Baseline | DR − S | 1.2 | ±3.4 | 11 of 20 | 1.00 |
+| Baseline | DR − T | 5.4 | ±4.2 | 13 of 20 | 0.52 |
+| Baseline | DR − X | −0.2 | ±3.1 | 10 of 20 | 1.00 |
+| Unbalanced arms | T − S | −2.3 | ±1.9 | 6 of 20 | 0.72 |
+| Unbalanced arms | X − S | −2.2 | ±1.6 | 5 of 20 | 0.39 |
 | Unbalanced arms | X − T | 0.1 | ±1.4 | 11 of 20 | 1.00 |
-| Sleeping dogs | T − S | −6.0 | ±4.3 | 6 of 20 | 0.19 |
+| Unbalanced arms | DR − S | −1.8 | ±1.7 | 6 of 20 | 1.00 |
+| Unbalanced arms | DR − T | 0.5 | ±1.6 | 11 of 20 | 1.00 |
+| Unbalanced arms | DR − X | 0.4 | ±1.8 | 11 of 20 | 1.00 |
+| Sleeping dogs | T − S | −6.0 | ±4.3 | 6 of 20 | 0.34 |
 | Sleeping dogs | X − S | −3.7 | ±4.6 | 6 of 20 | 1.00 |
 | Sleeping dogs | X − T | 2.3 | ±2.6 | 14 of 20 | 1.00 |
+| Sleeping dogs | DR − S | −2.6 | ±6.4 | 7 of 20 | 1.00 |
+| Sleeping dogs | DR − T | 3.4 | ±4.6 | 12 of 20 | 1.00 |
+| Sleeping dogs | DR − X | 1.1 | ±3.6 | 12 of 20 | 1.00 |
 
 Reading these honestly:
 
 **The uplift learners beat the response model, but not because the
 response model scores zero.** In the three measurable scenarios each uplift
 learner captures more incremental conversions than the response model on
-average, and 7 of those 9 differences survive the Holm correction; the T-
-and X-learners' leads with sleeping dogs are the two that do not. The response model's ratio is
+average, and 9 of those 12 differences survive the Holm correction; the
+T-, X- and DR-learners' leads with sleeping dogs are the three that do not. The response model's ratio is
 still positive, which needs explaining, because the features that drive
 conversion and the features that drive the effect are disjoint by
 construction. The cause is how it is fitted: it learns from everyone's
@@ -109,19 +122,28 @@ model gets, it gets through the leak.
 
 **The X-learner does not lead where theory says it should.** It is designed
 for unbalanced arms, and there it trails the S-learner on average, though
-that gap does not survive the Holm correction. On the baseline it beats the
-T-learner, the only gap between two uplift learners that survives the
-correction in any scenario, and is indistinguishable from the S-learner. Three seeds had put it ahead on the
+that gap does not survive the Holm correction. On the baseline it leads the
+T-learner on 14 of 20 seeds, but no gap between two uplift learners
+survives the correction in any scenario, that one included. Three seeds had put it ahead on the
 baseline; 20 seeds do not support that, which is the case for
 running them.
 
 **The S-learner is not the weak baseline it is usually described as.** It
-has the lowest PEHE in every scenario, and the highest mean Qini area of
-the three uplift learners on unbalanced arms and with sleeping dogs, though
-none of those leads survives the Holm correction. Its reputation
+has the lowest PEHE of the four uplift learners in every scenario but the
+constant-effect one, where the DR-learner's is slightly lower, and the
+highest mean Qini area of the four on unbalanced arms and with sleeping
+dogs, though none of those leads survives the Holm correction. Its reputation
 comes from regularised linear models dropping the treatment term; with
 gradient boosting over a 5-percentage-point effect, that failure mode does
 not appear.
+
+**The DR-learner does not rescue the unbalanced case either.** It corrects
+its outcome models with each observed outcome, weighted by 1/(e(1−e)),
+which is 4 on balanced arms but about 7.8 at 15% treated, so its estimates
+are noisiest exactly where the arms are unbalanced. Its ratio there is
+0.46 against the S-learner's 0.60. On the baseline it is level with the
+X-learner, and none of its gaps to another uplift learner survives the
+Holm correction.
 
 **The small-effect row is a null result.** With a 1-percentage-point effect
 the oracle's own Qini area averages 8.5 incremental conversions per
@@ -130,15 +152,16 @@ experiment the denominator is no larger than the noise and every ratio in
 that row is division by noise. The 20 seeds together amount to 400,000
 individuals, which is why the pooled ratios look tidier than any single
 experiment could; they do not show that a 20,000-person experiment can
-measure this effect. One of its six paired intervals excludes zero on its
-own, and it does not survive the Holm correction.
+measure this effect. One of its ten paired intervals between learners
+excludes zero on its own, and it does not survive the Holm correction. The
+sample-size section below says how large an experiment this effect needs.
 
 **The constant-effect row is a null by construction.** When everyone's
 effect is the same there is nothing to rank: every ordering captures the
 same gain, so the oracle's Qini area is zero in expectation and what is
 observed is noise. It averages 0.2 with a standard deviation of 6.4. A
 ratio against that would measure the noise, so the table shows none. The
-raw areas say the same: all 6 of this scenario's paired intervals between
+raw areas say the same: all 10 of this scenario's paired intervals between
 learners span zero.
 
 Full per-seed numbers are in `results/synthetic_results.csv`, the paired
@@ -176,20 +199,22 @@ so the magnitudes are not comparable with that table, only the signs.
 | S-learner | Top 30% | 35.4 to 60.3 | 20 of 20 | 145.6 | 99.1 | 55.9 to 147.4 |
 | T-learner | Top 30% | 36.1 to 61.3 | 20 of 20 | 146.3 | 100.0 | 35.2 to 153.4 |
 | X-learner | Top 30% | 40.3 to 62.9 | 20 of 20 | 143.9 | 94.2 | 49.1 to 155.1 |
+| DR-learner | Top 30% | 24.6 to 63.3 | 20 of 20 | 142.8 | 92.0 | 41.7 to 160.4 |
 | Target everyone | Everyone | — | — | 294.8 | −52.6 | −149.8 to 32.9 |
 
 Targeting everyone has no Qini area because it ranks nobody, and Qini
 measures a ranking. "Beats response" counts the splits on which a learner's
 Qini area exceeds the response model's on the same test customers.
 
-**All three uplift learners beat the response model on every split, and
+**All four uplift learners beat the response model on every split, and
 the ordering among them is unresolved at this sample size.** Their Qini
 ranges overlap almost entirely. Paired on the same test customers, the
 X-learner is ahead of the S-learner on 10 of the 20 splits, ahead of the
-T-learner on 14, and the S-learner is ahead of the T-learner on 15. That
-last count leans one way, but the splits reuse the same customers, so they
-are not independent results and the lean is not evidence that one learner
-is better.
+T-learner on 14, and the S-learner is ahead of the T-learner on 15. The
+DR-learner is ahead of the S-learner on only 4 and of the X-learner on
+only 3. Those counts lean, but the splits reuse the same customers, so they
+are not independent results and a lean is not evidence that one learner is
+better.
 
 **The response model's Qini area is positive here, and the leak accounts
 for it.** It is above zero on all 20 splits. As on synthetic data, the
@@ -205,10 +230,10 @@ are also those an email moves, finds no support here. The response model
 still captures the fewest incremental visits of any ranking in the table.
 
 **Profit ranks the learners differently from Qini.** The T-learner has the
-highest mean profit of the three while trailing the S-learner on Qini in
+highest mean profit of the four while trailing the S-learner on Qini in
 most splits. Profit reads the curve at one depth, the top 30%, while Qini
 integrates over every depth, so a learner can be best at one cut-off and
-worse across the rest. The profit gaps between the three learners are well
+worse across the rest. The profit gaps between the four learners are well
 inside their split-to-split ranges, so profit does not settle the ordering
 either.
 
@@ -232,6 +257,71 @@ Per-split numbers are in `results/hillstrom_results.csv`, the ranges
 (including the control-only diagnostic) in `results/hillstrom_stability.csv`
 and the A/B result in `results/hillstrom_ate.csv`.
 
+## How large an experiment needs to be
+
+The small-effect row above is a null at 20,000 people. To say how large an
+experiment would have to be, `scripts/run_power.py` reruns the baseline and
+small-effect scenarios at 5,000, 20,000, 80,000, 320,000 and 1,280,000
+people, 20 seeds each, and `scripts/run_hillstrom_power.py` draws Hillstrom
+subsamples of 5,000, 10,000 and 20,000 customers beside the full 42,693.
+The question is what one experiment of a given size can detect, so a gap
+counts as detectable when a single experiment would find it with 80% power
+in a two-sided 5% test: its mean must be at least 2.8 of its
+per-experiment standard deviations from zero. Qini areas are taken per
+1,000 test customers so that sizes compare.
+
+The table gives the smallest size from which each gap is detectable at
+every larger size run. "Not by" means it is not detectable at the largest.
+
+| Gap | Baseline (5pp) | Small effect (1pp) | Hillstrom |
+|---|---|---|---|
+| Ranking on the true effect beats random | 5,000 | 320,000 | — |
+| Response model beats random | 320,000 | not by 1,280,000 | not by 42,693 |
+| S-learner beats random | 20,000 | 1,280,000 | 20,000 |
+| T-learner beats random | 80,000 | 1,280,000 | 42,693 |
+| X-learner beats random | 20,000 | 320,000 | 42,693 |
+| DR-learner beats random | 20,000 | 320,000 | 42,693 |
+| S-learner beats the response model | 80,000 | 1,280,000 | 42,693 |
+| T-learner beats the response model | 80,000 | not by 1,280,000 | 42,693 |
+| X-learner beats the response model | 80,000 | 1,280,000 | 42,693 |
+| DR-learner beats the response model | 80,000 | 1,280,000 | 42,693 |
+| S-learner against T-learner | not by 1,280,000 | not by 1,280,000 | not by 42,693 |
+| S-learner against X-learner | 1,280,000 | not by 1,280,000 | not by 42,693 |
+| T-learner against X-learner | 320,000 | 1,280,000 | not by 42,693 |
+| S-learner against DR-learner | 1,280,000 | not by 1,280,000 | not by 42,693 |
+| T-learner against DR-learner | 320,000 | not by 1,280,000 | not by 42,693 |
+| X-learner against DR-learner | not by 1,280,000 | not by 1,280,000 | not by 42,693 |
+
+**A 1pp effect needs roughly 25 times the sample of a 5pp one.** Detection
+depends on the effect against noise that shrinks as one over the square
+root of the sample, so a fifth of the effect needs 25 times the people.
+The sizes run quadruple at each step, so they can only bracket that: 64
+times for ranking on the true effect, 16 times for the X-learner.
+
+**Telling learners apart needs far more data than beating random, and more
+data does not settle it.** At 5pp the first pair of uplift learners to
+separate does so at 320,000, and the S- and T-learners are never told apart
+up to 1,280,000. More data shrinks the gaps themselves, because every
+learner improves with more training data: the X-learner is ahead of the
+T-learner by 1.2 per 1,000 test customers at 80,000 and by 0.4 at
+1,280,000. A size projected from one run therefore does not hold for gaps
+between learners, and the table reports only sizes actually run.
+
+**On Hillstrom no learner beats random at 10,000 customers, and no two
+learners are told apart at any size.** At 20,000 only the S-learner does;
+at the full 42,693 every uplift learner does, but that verdict is
+optimistic. The draws share customers, about half of them at 20,000, and
+at the full size they are the same customers split differently, so their
+spread understates how much two separate experiments would differ. At
+5,000 the overlap is about an eighth. With an average effect of 4.5
+points, close to the 5pp baseline, the S-learner beats random from the
+same size on both.
+
+Per-seed numbers are in `results/power_results.csv` and
+`results/hillstrom_power_results.csv`, and every gap at every size,
+including the 20-seed interval for the synthetic runs, in
+`results/power_summary.csv` and `results/hillstrom_power_summary.csv`.
+
 ## Running it
 
 Python 3.10 or later. Developed on 3.14; CI runs 3.10, 3.12, 3.13 and 3.14,
@@ -240,7 +330,7 @@ so the declared floor is tested rather than assumed.
 ```bash
 python3 -m venv .venv && source .venv/bin/activate
 pip install -e ".[dev]"
-pytest                          # 187 tests
+pytest                          # 217 tests, 1 skipped
 ```
 
 The editable install matters: the tests import `uplift`, and bare `pytest`
@@ -253,9 +343,14 @@ match `requirements-results.txt`:
 
 ```bash
 pip install -r requirements-results.txt
-python scripts/run_synthetic.py # the synthetic section
-python scripts/run_hillstrom.py # the Hillstrom section
+python scripts/run_synthetic.py       # the synthetic section
+python scripts/run_hillstrom.py       # the Hillstrom section
+python scripts/run_power.py           # the sample-size section, synthetic
+python scripts/run_hillstrom_power.py # the sample-size section, Hillstrom
 ```
+
+The synthetic power run fits every learner on populations of up to
+1,280,000 and takes the best part of an hour.
 
 The lock needs Python 3.12 or later, because its numpy and scipy do; it
 was produced on 3.14. Each run records the library versions, Python and
@@ -265,6 +360,11 @@ are recorded but not enforced, so results can be regenerated on Windows,
 macOS or Linux; whether they then match to the last digit is untested.
 
 Hillstrom downloads on first run to `data/raw` and is not committed.
+
+The skipped test file, `tests/test_reference.py`, checks the learners
+against causalml. causalml supports only Python 3.11 and 3.12 and breaks
+under scikit-learn 1.10, so it runs in its own environment on the lock;
+the commands are at the top of that file.
 
 ## Scope
 

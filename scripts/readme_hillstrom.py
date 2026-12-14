@@ -40,9 +40,10 @@ ROWS = {
     "S-learner": "s-learner",
     "T-learner": "t-learner",
     "X-learner": "x-learner",
+    "DR-learner": "dr-learner",
     "Target everyone": UNRANKED,
 }
-UPLIFT_LEARNERS = ("s-learner", "t-learner", "x-learner")
+UPLIFT_LEARNERS = ("s-learner", "t-learner", "x-learner", "dr-learner")
 CONTROL_ONLY = ControlResponseModel.name
 FILES = ["hillstrom_results.csv", "hillstrom_stability.csv", "hillstrom_ate.csv"]
 
@@ -117,6 +118,32 @@ def diagnostic_claims(
     ]
 
 
+def ordering_claims(by_split: pd.DataFrame, splits: int) -> list[Claim]:
+    """How often each uplift learner is ahead of another, as the prose counts it."""
+    return [
+        (
+            r"X-learner is ahead of the S-learner on (\d+) of the (\d+)",
+            [splits_ahead(by_split, "x-learner", "s-learner"), splits],
+        ),
+        (
+            r"ahead of the T-learner on (\d+), and",
+            [splits_ahead(by_split, "x-learner", "t-learner")],
+        ),
+        (
+            r"S-learner is ahead of the T-learner on (\d+)",
+            [splits_ahead(by_split, "s-learner", "t-learner")],
+        ),
+        (
+            r"DR-learner is ahead of the S-learner on only (\d+) and of the "
+            r"X-learner on only (\d+)",
+            [
+                splits_ahead(by_split, "dr-learner", "s-learner"),
+                splits_ahead(by_split, "dr-learner", "x-learner"),
+            ],
+        ),
+    ]
+
+
 def prose_claims(
     results: pd.DataFrame, stability: pd.DataFrame, ate: pd.Series, by_split: pd.DataFrame
 ) -> list[Claim]:
@@ -132,9 +159,6 @@ def prose_claims(
     everyone_extreme = int(
         ((visits.idxmax(axis=1) == UNRANKED) & (profit.idxmin(axis=1) == UNRANKED)).sum()
     )
-    x_over_s = splits_ahead(by_split, "x-learner", "s-learner")
-    x_over_t = splits_ahead(by_split, "x-learner", "t-learner")
-    s_over_t = splits_ahead(by_split, "s-learner", "t-learner")
     response_positive = int((by_split["response"] > 0).sum())
     splits = stability.loc["response", "splits"]
     effect = ate["effect"]
@@ -150,12 +174,7 @@ def prose_claims(
         ),
         (r"repeated over (\d+) train/test splits", [splits]),
         (r"top (\d+)%", [TARGET_FRACTION * PERCENT]),
-        (
-            r"X-learner is ahead of the S-learner on (\d+) of the (\d+)",
-            [x_over_s, splits],
-        ),
-        (r"ahead of the T-learner on (\d+), and", [x_over_t]),
-        (r"S-learner is ahead of the T-learner on (\d+)", [s_over_t]),
+        *ordering_claims(by_split, splits),
         (r"above zero on all (\d+) splits", [response_positive]),
         *diagnostic_claims(results, stability, by_split),
         (r"\$(\d\.\d\d) per email", [COST_PER_CONTACT]),

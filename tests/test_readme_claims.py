@@ -9,9 +9,10 @@ import shutil
 import pandas as pd
 import pytest
 
-from scripts import readme_hillstrom, readme_synthetic
+from scripts import readme_hillstrom, readme_power, readme_synthetic
 from scripts.readme_common import README, RESULTS, within_tolerance
 from scripts.readme_hillstrom import check_hillstrom
+from scripts.readme_power import check_cell, check_power, detectable_from
 from scripts.readme_synthetic import check_synthetic
 
 
@@ -44,6 +45,7 @@ def test_tolerance_is_half_a_unit_of_the_last_quoted_digit(token, actual, accept
 def test_the_committed_readme_matches_the_committed_results(readme):
     assert check_synthetic(readme)[0] == []
     assert check_hillstrom(readme)[0] == []
+    assert check_power(readme)[0] == []
 
 
 def test_a_changed_prose_number_is_caught(readme):
@@ -154,7 +156,7 @@ def test_a_learner_leads_only_if_every_corrected_comparison_favours_it():
 
 
 def test_a_changed_holm_p_cell_is_caught(readme):
-    altered = readme.replace("| 14 of 20 | 0.03 |", "| 14 of 20 | 0.30 |")
+    altered = readme.replace("| 14 of 20 | 0.06 |", "| 14 of 20 | 0.30 |")
     assert altered != readme
     failures, _ = check_synthetic(altered)
     assert any("x-learner minus t-learner" in failure for failure in failures)
@@ -204,3 +206,63 @@ def test_a_changed_control_only_prose_number_is_caught(readme):
     assert altered != readme
     failures, _ = check_hillstrom(altered)
     assert any("only 3 of the 20" in failure for failure in failures)
+
+
+def gap_by_size(detectable: list[bool], means: list[float]) -> pd.DataFrame:
+    sizes = [5_000, 20_000, 80_000]
+    return pd.DataFrame(
+        {"detectable": detectable, "mean_difference": means},
+        index=pd.Index(sizes, name="n"),
+    )
+
+
+def test_detection_counts_only_from_where_it_holds_at_every_larger_size():
+    # Detectable at 5,000 by chance, lost at 20,000, back at 80,000.
+    gap = gap_by_size([True, False, True], [1.0, 1.0, 1.0])
+    assert detectable_from(gap) == 80_000
+    assert detectable_from(gap_by_size([False, False, False], [0.0] * 3)) is None
+
+
+def test_a_beats_row_with_a_negative_gap_is_caught():
+    gap = gap_by_size([False, True, True], [-1.0, -1.0, -1.0])
+    failures = check_cell("here", "20,000", gap, beats=True)
+    assert any("not positive" in failure for failure in failures)
+    assert check_cell("here", "20,000", gap, beats=False) == []
+
+
+def test_a_changed_sample_size_cell_is_caught(readme):
+    altered = readme.replace(
+        "| S-learner beats random | 20,000 | 1,280,000 |",
+        "| S-learner beats random | 20,000 | 320,000 |",
+    )
+    assert altered != readme
+    failures, _ = check_power(altered)
+    assert any("s-learner minus random/small_effect" in failure for failure in failures)
+
+
+def test_a_size_where_the_gap_is_never_detected_is_caught(readme):
+    altered = readme.replace(
+        "| X-learner against DR-learner | not by 1,280,000 |",
+        "| X-learner against DR-learner | 1,280,000 |",
+    )
+    assert altered != readme
+    failures, _ = check_power(altered)
+    assert any("never reach" in failure for failure in failures)
+
+
+def test_a_changed_sample_size_prose_number_is_caught(readme):
+    altered = readme.replace("by 1.2 per 1,000", "by 2.2 per 1,000")
+    assert altered != readme
+    failures, _ = check_power(altered)
+    assert any("2.2" in failure for failure in failures)
+
+
+def test_a_stale_power_summary_is_caught(readme, tmp_path):
+    power_files = [*readme_power.FILES, *readme_power.FILES.values()]
+    copy_results([*power_files, "hillstrom_ate.csv"], tmp_path)
+    summary = pd.read_csv(tmp_path / "power_summary.csv")
+    summary.loc[0, "mean_difference"] += 1
+    summary.to_csv(tmp_path / "power_summary.csv", index=False)
+
+    failures, _ = check_power(readme, tmp_path)
+    assert any("power_summary.csv is stale" in failure for failure in failures)

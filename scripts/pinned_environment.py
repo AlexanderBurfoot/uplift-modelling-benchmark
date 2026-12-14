@@ -31,6 +31,7 @@ RECORDS = [
     "synthetic_environment.csv",
     "hillstrom_environment.csv",
     "power_environment.csv",
+    "hillstrom_power_environment.csv",
 ]
 
 

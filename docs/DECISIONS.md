@@ -338,12 +338,79 @@ training data. Those are reported as observed at each size only.
 320,000, which would have left every learner row reading "more than
 320,000".
 
+## 2026-12-13 — Doubly robust learner added, cross-fitted
+
+`DRLearner` fits outcome models per arm, forms the pseudo-outcome
+`mu1 - mu0 + (T - e)/(e(1 - e)) * (Y - mu_T)` with e the treated share,
+which randomisation makes known, and fits an effect model to it. The
+outcome models are cross-fitted on two folds stratified by treatment: an
+observation's pseudo-outcome comes from models that never saw its outcome.
+Fitted in-sample, the residual would shrink and part of the correction
+would be lost.
+
+It was expected to help on unbalanced arms and with sleeping dogs. It does
+not: its ratio is 0.46 on unbalanced arms against the S-learner's 0.60, and
+mid-pack elsewhere. The weight 1/(e(1-e)) is about 7.8 at 15% treated
+against 4 when balanced, so its pseudo-outcomes are noisiest exactly where
+it was meant to help. On Hillstrom it beats the response model on all 20
+splits but trails the S- and X-learners on most.
+
+Adding it took the Holm family from 30 comparisons to 50. X over T on the
+baseline, the one gap between uplift learners that had survived, moved to
+a corrected p of 0.06, so none survives now. That is the cost of a larger
+family, recorded rather than avoided: the family is still every
+comparison the README draws findings from.
+
+## 2026-12-13 — Learners checked against causalml in a side environment
+
+`tests/test_reference.py` fits causalml's T-, X- and DR-learners with the
+same base models on the same data. The T- and X-learners agree to the last
+digit at 50% and at 15% treated; the X-learner is given the known treated
+share, which removes causalml's propensity model from the comparison.
+
+The DR-learners cannot be compared directly. causalml rotates three folds,
+fits each effect model on a third of the data and averages three, and
+calls `predict` on its outcome models, so they must be regressors; ours
+uses two folds and classifier probabilities. Their predictions correlate
+only about 0.5, as two noisy but valid designs would. The test instead
+places our pseudo-outcome in causalml's fold layout and requires causalml's
+predictions exactly, which checks the formula, and requires our design to
+rank the true effect at least as well as causalml's, give or take 0.05.
+
+causalml 0.18 ships wheels for Python 3.11 and 3.12 only and fails on
+import under scikit-learn 1.10, so it cannot share `.venv`. The tests run
+in a gitignored `.venv-reference` on Python 3.12 with the result lock, and
+are skipped anywhere causalml is missing, CI included. The unused
+`scikit-uplift` was removed from the `reference` extra.
+
+## 2026-12-13 — Hillstrom power analysis by subsampling, without intervals
+
+`scripts/run_hillstrom_power.py` draws 5,000, 10,000 and 20,000 customers
+without replacement and scores each draw as the main Hillstrom script
+does; at the full 42,693 it uses the whole sample, so those rows reproduce
+the main run exactly. The draws share customers, about half of them at
+20,000 and all of them at full size, where only the split differs, so the
+spread across draws understates the spread across real experiments. The
+detectability verdicts are therefore optimistic, and as for the Hillstrom
+splits no interval or p-value is reported.
+
+The README's sample-size table gives the smallest size from which a gap is
+detectable at every larger size run, because the grid is noisy and a
+single passing size can be followed by a failing one.
+
+## 2026-12-13 — Unused synthetic column dropped
+
+`incremental_top_30pct` was computed for every synthetic row and never
+summarised or quoted. It was dropped rather than reported: Qini area
+already measures the ranking, and the Hillstrom section is where
+incremental visits at a depth feed a targeting decision.
+
 ## Open
 
 - Uplift trees not implemented. Deliberate scope cut for the first version.
-- Validation against `causalml` reference implementations not yet written.
 - Tick Size Pilot (randomised US equity tick-size experiment, 2016-2018) as a
   second real dataset. Assignment data is a single free file from FINRA;
   outcome data is the open question, and delisted tickers are the risk.
-- Power analysis on Hillstrom by subsampling below 42,693. The synthetic
-  power analysis is done; see above. Its findings are not yet in the README.
+- A CI job that regenerates the synthetic and Hillstrom results under the
+  lock and compares them with the committed files. Set aside for now; it
+  would answer whether results match across operating systems.

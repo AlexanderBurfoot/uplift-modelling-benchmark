@@ -14,13 +14,15 @@ from uplift.learners import (
     DIAGNOSTICS,
     LEARNERS,
     ControlResponseModel,
+    DRLearner,
     ResponseModel,
     SLearner,
     TLearner,
     XLearner,
+    dr_pseudo_outcome,
 )
 
-UPLIFT_LEARNERS = (SLearner, TLearner, XLearner)
+UPLIFT_LEARNERS = (SLearner, TLearner, XLearner, DRLearner)
 
 
 @pytest.fixture(scope="module")
@@ -139,8 +141,57 @@ def test_x_learner_accepts_a_known_propensity(split):
     assert np.isfinite(model.predict_uplift(test[columns].values)).all()
 
 
+def test_pseudo_outcome_matches_the_formula_by_hand():
+    # e = 0.5, so the weight is +2 for treated and -2 for control. Effect
+    # estimate 0.5 - 0.2 = 0.3. Treated, Y = 1: 0.3 + 2 * (1 - 0.5) = 1.3.
+    # Control, Y = 0: 0.3 - 2 * (0 - 0.2) = 0.7.
+    phi = dr_pseudo_outcome(
+        mu0=np.array([0.2, 0.2]),
+        mu1=np.array([0.5, 0.5]),
+        treatment=np.array([1, 0]),
+        y=np.array([1, 0]),
+        propensity=0.5,
+    )
+    assert phi == pytest.approx([1.3, 0.7])
+
+
+@pytest.mark.parametrize("treatment_share", [0.5, 0.15])
+def test_pseudo_outcome_averages_to_the_true_effect_with_wrong_outcome_models(
+    treatment_share,
+):
+    """The doubly robust property: outcome models that predict zero for
+    everyone are badly wrong, yet the correction recovers the average
+    effect because the assignment probability is known."""
+    frame = generate(n=200_000, treatment_share=treatment_share, seed=5)
+    wrong = np.zeros(len(frame))
+    phi = dr_pseudo_outcome(
+        wrong, wrong, frame["treatment"], frame["outcome"], treatment_share
+    )
+    standard_error = phi.std() / len(phi) ** 0.5
+    assert abs(phi.mean() - frame["tau"].mean()) < 4 * standard_error
+
+
+def test_dr_learner_uses_the_observed_propensity_when_none_is_given(split):
+    train, _, columns = split
+    model = _fit(DRLearner, train, columns)
+    assert model.propensity_ == pytest.approx(train["treatment"].mean())
+
+
+def test_dr_learner_is_reproducible(split):
+    train, test, columns = split
+    first = _fit(DRLearner, train, columns).predict_uplift(test[columns].values)
+    second = _fit(DRLearner, train, columns).predict_uplift(test[columns].values)
+    assert np.array_equal(first, second)
+
+
 def test_learner_registry_is_complete():
-    assert set(LEARNERS) == {"response", "s-learner", "t-learner", "x-learner"}
+    assert set(LEARNERS) == {
+        "response",
+        "s-learner",
+        "t-learner",
+        "x-learner",
+        "dr-learner",
+    }
 
 
 def test_the_control_only_model_is_a_diagnostic_not_a_learner():
