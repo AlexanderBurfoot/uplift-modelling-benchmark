@@ -28,6 +28,12 @@ fi
 
 section "lint"
 if "$PY" -m ruff check . >/tmp/ruff.log 2>&1; then ok "ruff clean"; else bad "ruff errors"; cat /tmp/ruff.log; fi
+if "$PY" -m ruff format --check . >/tmp/ruff-format.log 2>&1; then
+  ok "ruff format clean"
+else
+  bad "files need ruff format"
+  cat /tmp/ruff-format.log
+fi
 
 section "README numbers match committed results"
 if "$PY" scripts/check_readme_claims.py; then :; else bad "README/results mismatch"; fi
