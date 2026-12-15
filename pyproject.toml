@@ -26,7 +26,10 @@ classifiers = [
 ]
 
 [project.optional-dependencies]
-dev = ["pytest>=7.4", "ruff>=0.4"]
+# ruff is held to one minor version because CI runs `ruff format --check`
+# and a new minor version can restyle code that has not changed. Raise the
+# range on purpose, reformatting in the same commit.
+dev = ["pytest>=7.4", "ruff>=0.17,<0.18"]
 # For tests/test_reference.py only. causalml 0.18 needs Python 3.11 or 3.12
 # and scikit-learn below 1.10, so install it with requirements-results.txt
 # in its own environment; the test file's docstring has the commands.
