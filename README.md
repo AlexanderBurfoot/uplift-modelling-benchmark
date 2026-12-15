@@ -449,7 +449,7 @@ so the declared floor is tested rather than assumed.
 ```bash
 python3 -m venv .venv && source .venv/bin/activate
 pip install -e ".[dev]"
-pytest                          # 270 tests, 1 skipped
+pytest                          # 284 tests, 1 skipped
 ```
 
 The editable install matters: the tests import `uplift`, and bare `pytest`
@@ -487,6 +487,14 @@ and linear models matched on the seed and split refitted. Whether the
 forest numbers quoted above hold on Linux is untested. The tests that
 refit a committed run therefore run only under the lock, and the forest
 ones only on the operating system and processor that produced them.
+
+The `regenerate results` workflow in `.github/workflows/regenerate.yml`
+answers the cross-platform question. Started by hand from the Actions tab,
+it reruns every script under the lock on Linux, macOS and Windows,
+compares each platform's results with the committed ones file by file,
+and checks this README against them. Any difference fails it, and the
+run's summary page shows which files differ, in which column and by how
+much. It takes a few hours, nearly all of it the synthetic power run.
 
 Hillstrom downloads on first run to `data/raw` and is not committed.
 

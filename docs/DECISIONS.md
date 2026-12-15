@@ -496,13 +496,32 @@ change in the code. The platform stays recorded rather than enforced
 for runs, so results can still be regenerated anywhere; the README now
 says the forest numbers may differ off macOS.
 
+## 2026-12-14 — A manual job regenerates the results on three platforms
+
+`.github/workflows/regenerate.yml` reruns each of the six results scripts
+under the lock on Linux, macOS and Windows, one job per script and
+platform, all in parallel. A compare job per platform then runs
+`scripts/compare_results.py` against the committed files and the README
+check against the regenerated ones.
+
+- Started by hand only. The synthetic power run takes hours, and nothing
+  in a push changes what the lock produces on another platform.
+- Python 3.14, the version the lock was produced on, everywhere.
+- A file reproduces when its shape matches and every number agrees to a
+  relative 1e-12, the tolerance the reproduction tests use. Environment
+  records are left out, since they differ in Python and platform by
+  design; the README check holds their library versions to the lock.
+- Any difference fails the run, on every platform. Linux is expected to
+  fail while its forest numbers differ, so a red run there says nothing
+  new until its summary is read; the strict rule was chosen so that any
+  new difference shows rather than being absorbed by a known one.
+- macOS on Apple silicon should reproduce the committed files exactly,
+  which tests the job itself: a difference there points at the job or the
+  runner, not at the platform.
+
 ## Open
 
 - Uplift trees not implemented. Deliberate scope cut for the first version.
 - Tick Size Pilot (randomised US equity tick-size experiment, 2016-2018) as a
   second real dataset. Assignment data is a single free file from FINRA;
   outcome data is the open question, and delisted tickers are the risk.
-- A CI job that regenerates the results under the lock and compares them
-  with the committed files. Set aside for now. Forest results are known
-  to differ on Linux; it would show whether the README's forest numbers
-  still hold there, and whether anything else differs.

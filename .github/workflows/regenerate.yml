@@ -1,0 +1,108 @@
+name: regenerate results
+
+# Reruns every results script under requirements-results.txt on Linux,
+# macOS and Windows, compares what each platform produces with the
+# committed results, and checks the README against it. Any difference
+# fails the run: the committed results come from macOS on Apple silicon,
+# and docs/DECISIONS.md records what is known to differ elsewhere.
+#
+# Started by hand from the Actions tab, never on push: the synthetic power
+# run alone takes hours.
+
+on:
+  workflow_dispatch:
+
+env:
+  # The version the lock was produced on.
+  PYTHON_VERSION: "3.14"
+  # The scripts print and read UTF-8; Windows would otherwise use cp1252.
+  PYTHONUTF8: "1"
+
+jobs:
+  regenerate:
+    name: ${{ matrix.script }} on ${{ matrix.os }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 360
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+        script:
+          - run_synthetic
+          - run_hillstrom
+          - run_power
+          - run_hillstrom_power
+          - run_base_models
+          - run_hillstrom_base_models
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+      - run: pip install -r requirements-results.txt
+      # The scripts read no results, so clearing them leaves exactly what
+      # this run writes to upload.
+      - run: rm results/*.csv
+      - run: python scripts/${{ matrix.script }}.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: results-${{ matrix.os }}-${{ matrix.script }}
+          path: results/*.csv
+          if-no-files-found: error
+
+  compare:
+    name: compare ${{ matrix.os }}
+    needs: regenerate
+    # Still compare when a script failed: its files are then reported missing.
+    if: always()
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+      - run: pip install -r requirements-results.txt
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: results-${{ matrix.os }}-*
+          path: regenerated
+          merge-multiple: true
+      - name: Compare with the committed results
+        id: compare
+        continue-on-error: true
+        run: |
+          echo "## Regenerated on ${{ matrix.os }}" >> "$GITHUB_STEP_SUMMARY"
+          python scripts/compare_results.py results regenerated
+      - name: Check the README against the regenerated results
+        id: readme
+        continue-on-error: true
+        run: |
+          cp regenerated/*.csv results/
+          {
+            echo '### README check'
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+          python scripts/check_readme_claims.py 2>&1 | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Close the summary block
+        if: always()
+        run: echo '```' >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: regenerated-${{ matrix.os }}
+          path: regenerated/
+      - name: Fail on any difference
+        if: steps.compare.outcome != 'success' || steps.readme.outcome != 'success'
+        run: |
+          echo "compare: ${{ steps.compare.outcome }}, README: ${{ steps.readme.outcome }}"
+          exit 1
