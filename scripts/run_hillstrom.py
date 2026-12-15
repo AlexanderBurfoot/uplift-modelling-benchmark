@@ -74,9 +74,7 @@ def average_effect(frame: pd.DataFrame) -> tuple[float, float]:
     treated = frame[frame["treatment"] == 1]["outcome"]
     control = frame[frame["treatment"] == 0]["outcome"]
     effect = treated.mean() - control.mean()
-    standard_error = (
-        treated.var() / len(treated) + control.var() / len(control)
-    ) ** 0.5
+    standard_error = (treated.var() / len(treated) + control.var() / len(control)) ** 0.5
     return effect, Z_95 * standard_error
 
 
@@ -138,9 +136,7 @@ def evaluate(
         model = build(cls).fit(X_train, train["treatment"], train["outcome"])
         predicted = model.predict_uplift(X_test)
         qini_auc = metrics.qini_auc(test["outcome"], test["treatment"], predicted)
-        rows.append(
-            targeting_row(name, seed, test, predicted, TARGET_FRACTION, qini_auc)
-        )
+        rows.append(targeting_row(name, seed, test, predicted, TARGET_FRACTION, qini_auc))
 
     # Targeting everyone ranks nobody, so it has no Qini area: the quantity
     # measures a ranking and there is none to measure. Zero would claim a

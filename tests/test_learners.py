@@ -73,17 +73,15 @@ def test_uplift_learners_rank_effects_better_than_a_response_model(cls, split):
     train, test, columns = split
     uplift = _fit(cls, train, columns).predict_uplift(test[columns].values)
     response = _fit(ResponseModel, train, columns).predict_uplift(test[columns].values)
-    assert metrics.effect_correlation(
-        test["tau"], uplift
-    ) > metrics.effect_correlation(test["tau"], response)
+    assert metrics.effect_correlation(test["tau"], uplift) > metrics.effect_correlation(
+        test["tau"], response
+    )
 
 
 def test_response_model_predicts_conversion_not_uplift(split):
     """Its output should track the baseline rate, not the effect."""
     train, test, columns = split
-    predictions = _fit(ResponseModel, train, columns).predict_uplift(
-        test[columns].values
-    )
+    predictions = _fit(ResponseModel, train, columns).predict_uplift(test[columns].values)
     assert metrics.effect_correlation(test["p0"], predictions) > 0.5
     assert (predictions >= 0).all()
 

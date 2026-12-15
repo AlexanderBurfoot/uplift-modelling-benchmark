@@ -44,8 +44,13 @@ RANKINGS = 5
 @pytest.fixture
 def summary():
     rows = [
-        {"n": POPULATION, "scenario": "baseline", "seed": seed, "learner": learner,
-         "qini_auc": value}
+        {
+            "n": POPULATION,
+            "scenario": "baseline",
+            "seed": seed,
+            "learner": learner,
+            "qini_auc": value,
+        }
         for learner, values in QINI_BY_SEED.items()
         for seed, value in enumerate(values)
     ]

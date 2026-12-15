@@ -32,9 +32,7 @@ NOT_OURS = {"venv", "build", ".git"}
 def is_ours(path: Path) -> bool:
     """False inside build output, git internals or any virtual environment,
     including side environments such as .venv-reference."""
-    return not any(
-        part in NOT_OURS or part.startswith(".venv") for part in path.parts
-    )
+    return not any(part in NOT_OURS or part.startswith(".venv") for part in path.parts)
 
 
 def source_files() -> list[Path]:

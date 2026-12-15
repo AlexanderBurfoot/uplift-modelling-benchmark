@@ -88,9 +88,7 @@ def main(seeds: tuple[int, ...] = SPLIT_SEEDS) -> pd.DataFrame:
     results.to_csv(RESULTS / "hillstrom_power_results.csv", index=False)
     summary = summarise(results)
     summary.to_csv(RESULTS / "hillstrom_power_summary.csv")
-    environment_record().to_csv(
-        RESULTS / "hillstrom_power_environment.csv", index=False
-    )
+    environment_record().to_csv(RESULTS / "hillstrom_power_environment.csv", index=False)
 
     shown = ["mean_difference", "sd_per_experiment", "effect_to_noise", "required_n"]
     print(f"\nQini area per {PER_CUSTOMERS:,} test customers, {len(seeds)} draws:\n")
