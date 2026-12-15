@@ -32,6 +32,12 @@ ROWS = {
 }
 UPLIFT = [name for name in ROWS.values() if name != RESPONSE]
 FILES = ["hillstrom_results.csv", "hillstrom_base_model_results.csv"]
+# Forest means depend on the processor: on GitHub's x86 runners the five in
+# the table moved by up to 0.086 from the Apple silicon values committed
+# (docs/DECISIONS.md, 2026-12-15). The README states this allowance, and
+# the counts of splits won beside each mean are still held exactly.
+PLATFORM_TOLERANCE = 0.1
+VARIES_WITH_PROCESSOR = {"forest"}
 
 
 def load(results_dir: Path) -> dict[str, pd.DataFrame] | str:
@@ -72,7 +78,11 @@ def check_table(
             expected = [by_split["qini_auc"][learner].mean()]
             if learner != RESPONSE:
                 expected += [ahead(by_split, learner, RESPONSE), len(by_split)]
-            failures += compare_cell(f"Hillstrom {base}/{learner}", cell, expected)
+            varies = PLATFORM_TOLERANCE if base in VARIES_WITH_PROCESSOR else 0.0
+            allowances = [varies] + [0.0] * (len(expected) - 1)
+            failures += compare_cell(
+                f"Hillstrom {base}/{learner}", cell, expected, allowances
+            )
             checked += len(expected)
     return failures, checked
 
@@ -98,6 +108,7 @@ def claims(splits: dict[str, pd.DataFrame]) -> list[Claim]:
     others = pd.concat([means[BOOSTING], means["forest"], means["linear"][["s-learner"]]])
     return [
         (r"run on the (\d+) Hillstrom splits", [count]),
+        (r"each mean differs by up to (0\.\d) from these", [PLATFORM_TOLERANCE]),
         (
             r"ahead of the response model on only (\d+) of the (\d+) splits",
             [ahead(linear, "s-learner", RESPONSE), count],

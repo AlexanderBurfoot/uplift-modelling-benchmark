@@ -1,13 +1,14 @@
 name: regenerate results
 
 # Reruns every results script under requirements-results.txt on Linux,
-# macOS and Windows, compares what each platform produces with the
-# committed results, and checks the README against it. Any difference
-# fails the run: the committed results come from macOS on Apple silicon,
-# and docs/DECISIONS.md records what is known to differ elsewhere.
+# macOS and Windows and compares what each platform produces with the
+# committed results, which come from macOS on Apple silicon. Row-level
+# differences are reported; the run fails only when a conclusion changes:
+# a comparison's significance or direction, a power verdict, or a number
+# the README quotes. docs/DECISIONS.md records what differs and why.
 #
-# Started by hand from the Actions tab, never on push: the synthetic power
-# run alone takes hours.
+# Started by hand from the Actions tab, never on push: a run takes about
+# an hour and a half.
 
 on:
   workflow_dispatch:
@@ -77,12 +78,24 @@ jobs:
           pattern: results-${{ matrix.os }}-*
           path: regenerated
           merge-multiple: true
-      - name: Compare with the committed results
-        id: compare
+      # Reported, never failing: forests on x86 differ run by run
+      # (docs/DECISIONS.md, 2026-12-15), so this table is for reading.
+      - name: Report row-level differences
         continue-on-error: true
         run: |
-          echo "## Regenerated on ${{ matrix.os }}" >> "$GITHUB_STEP_SUMMARY"
+          {
+            echo "## Regenerated on ${{ matrix.os }}"
+            echo '### Row-level differences (reported, not failing)'
+          } >> "$GITHUB_STEP_SUMMARY"
           python scripts/compare_results.py results regenerated
+      # Before the README step, which copies the regenerated files over
+      # the committed ones.
+      - name: Check the conclusions are unchanged
+        id: conclusions
+        continue-on-error: true
+        run: |
+          echo '### Conclusions' >> "$GITHUB_STEP_SUMMARY"
+          python scripts/compare_conclusions.py results regenerated
       - name: Check the README against the regenerated results
         id: readme
         continue-on-error: true
@@ -101,8 +114,8 @@ jobs:
         with:
           name: regenerated-${{ matrix.os }}
           path: regenerated/
-      - name: Fail on any difference
-        if: steps.compare.outcome != 'success' || steps.readme.outcome != 'success'
+      - name: Fail on a changed conclusion
+        if: steps.conclusions.outcome != 'success' || steps.readme.outcome != 'success'
         run: |
-          echo "compare: ${{ steps.compare.outcome }}, README: ${{ steps.readme.outcome }}"
+          echo "conclusions: ${{ steps.conclusions.outcome }}, README: ${{ steps.readme.outcome }}"
           exit 1

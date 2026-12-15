@@ -45,10 +45,14 @@ def parse_number(token: str) -> float:
     return float(cleaned.rstrip("%"))
 
 
-def within_tolerance(token: str, actual: float) -> bool:
-    """Whether ``token`` is ``actual`` rounded to the decimals it is quoted at."""
+def within_tolerance(token: str, actual: float, allowance: float = 0.0) -> bool:
+    """Whether ``token`` is ``actual`` rounded to the decimals it is quoted at.
+
+    ``allowance`` widens that for a value the README says varies by more
+    than its rounding, such as a forest mean that depends on the processor.
+    """
     fraction = token.strip("*").rstrip("%").partition(".")[2]
-    allowed = HALF_UNIT_WITH_SLACK * 10.0 ** -len(fraction)
+    allowed = max(HALF_UNIT_WITH_SLACK * 10.0 ** -len(fraction), allowance)
     return abs(parse_number(token) - actual) <= allowed
 
 
@@ -103,11 +107,14 @@ def section(text: str, heading: str) -> str:
     return text[start : end if end != -1 else len(text)]
 
 
-def compare_cell(where: str, cell: str, expected: list[float]) -> list[str]:
+def compare_cell(
+    where: str, cell: str, expected: list[float], allowances: list[float] | None = None
+) -> list[str]:
     """Failures from comparing one README cell with its expected values.
 
     A dash claims the value does not exist, so it must face NaN, and a
-    number must never face NaN.
+    number must never face NaN. ``allowances``, one per expected value,
+    widen the rounding tolerance where the README says a value varies.
     """
     if cell == NOT_APPLICABLE:
         if all(math.isnan(value) for value in expected):
@@ -116,10 +123,11 @@ def compare_cell(where: str, cell: str, expected: list[float]) -> list[str]:
     tokens = NUMBER.findall(cell)
     if len(tokens) != len(expected):
         return [f"{where}: README has {len(tokens)} numbers, expected {len(expected)}"]
+    allowances = allowances or [0.0] * len(expected)
     return [
         f"{where}: README says {token}, results give {value:.4g}"
-        for token, value in zip(tokens, expected, strict=True)
-        if math.isnan(value) or not within_tolerance(token, value)
+        for token, value, allowance in zip(tokens, expected, allowances, strict=True)
+        if math.isnan(value) or not within_tolerance(token, value, allowance)
     ]
 
 

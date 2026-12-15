@@ -519,6 +519,72 @@ check against the regenerated ones.
   which tests the job itself: a difference there points at the job or the
   runner, not at the platform.
 
+## 2026-12-15 — First regeneration: what differs off this machine
+
+Run 49487735949 regenerated all six scripts on all three runners in an
+hour and a half. Every file outside the base-model check reproduced
+exactly everywhere: the synthetic benchmark, Hillstrom, both power runs
+and the A/B estimate. Linux and Windows agreed with each other on every
+file, so the differences below follow the processor, not the operating
+system.
+
+- Forests on x86 differ in nearly every row of the three base-model
+  files: up to 3.8 on a single synthetic qini_vs_oracle and 17 on a
+  Hillstrom profit. None of the 50 synthetic forest comparisons crosses
+  0.05 after Holm, and the README check fails on one number only, the
+  Hillstrom forest DR-learner Qini area (29.72 against 29.8 quoted).
+- Linear models on Hillstrom differ in 9 of 140 rows by at most 0.00095
+  of a Qini area, on all three runners, macOS included, and identically
+  on each. Rerun on the machine that produced them, the committed results
+  reproduce exactly, so the macOS control caught a machine difference
+  rather than a fault in the job. The synthetic linear runs reproduce
+  everywhere. The refit test uses split 2, which is not among the
+  affected splits (5, 14, 15, 17, 18, 19), so its guard stands.
+
+The committed results and the README stay as produced on macOS on Apple
+silicon, which the README states. Under the fail-on-any-difference rule
+the job failed on every platform for these known reasons, including the
+macOS control, which left a red run saying nothing; the next two entries
+change that.
+
+## 2026-12-15 — Regeneration judged on conclusions, not rows
+
+The regenerate job now fails only when a conclusion changes.
+`scripts/compare_conclusions.py` checks, row by row and matched on their
+identifying columns, that each comparison in the three comparison files
+keeps its significance after Holm, that each significant one keeps its
+direction, and that each gap in the two power summaries keeps its
+detectable verdict. The README check, run on the regenerated results,
+covers every number the README quotes. The row comparison still runs and
+appears on the summary page, but no longer fails the run.
+
+- Direction is checked only where a comparison is significant on both
+  sides. On x86 one forest comparison that is not significant
+  (constant_effect, x-learner minus t-learner, p_holm 1.0) changes sign,
+  and the sign of a null difference is not a finding.
+- No tolerance on averages beyond the README's: the averages the project
+  relies on are the ones it quotes, and those are held to their quoted
+  precision. A bug that moves single runs but no quoted number or verdict
+  is reported, not failed; that is the cost of this rule.
+- Libraries in this area (causalml, EconML) test the same way: estimates
+  against the truth within a tolerance, never against numbers stored from
+  another machine.
+
+On the first run's files, all 375 conclusions match on all three
+platforms, and the README check fails only on the forest mean below.
+
+## 2026-12-15 — Forest means in the Hillstrom table allowed 0.1
+
+On x86 the five Hillstrom forest means move by up to 0.086, and the
+DR-learner's crosses a rounding boundary (29.80 to 29.72, quoted 29.8);
+the X- and T-learners' sit within 0.02 of one. Fixing the one cell would
+leave the next to fail on other hardware, and quoting the column in whole
+numbers would lose the decimal that separates the T- and X-learners. The
+README check instead allows those means 0.1, the README states that
+allowance under the table, and the check ties the stated figure to the
+constant. The counts of splits won stay exact, as do the boosted and
+linear columns. With it, the README check passes on all three platforms.
+
 ## Open
 
 - Uplift trees not implemented. Deliberate scope cut for the first version.

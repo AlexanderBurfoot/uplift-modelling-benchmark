@@ -129,17 +129,21 @@ def markdown_table(comparisons: list[dict]) -> str:
     return "\n".join(lines) + "\n"
 
 
+def report(text: str) -> None:
+    """Print, and append to the GitHub Actions job summary when run there."""
+    print(text)
+    summary = os.environ.get(SUMMARY_VARIABLE)
+    if summary:
+        with open(summary, "a", encoding="utf-8") as handle:
+            handle.write(text)
+
+
 def main(argv: list[str]) -> int:
     if len(argv) != 2:
         print(USAGE, file=sys.stderr)
         return 2
     comparisons = compare_directories(Path(argv[0]), Path(argv[1]))
-    table = markdown_table(comparisons)
-    print(table)
-    summary = os.environ.get(SUMMARY_VARIABLE)
-    if summary:
-        with open(summary, "a", encoding="utf-8") as handle:
-            handle.write(table)
+    report(markdown_table(comparisons))
     reproduced = all(found["verdict"] == REPRODUCES for found in comparisons)
     return 0 if reproduced else 1
 

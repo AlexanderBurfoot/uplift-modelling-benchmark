@@ -346,6 +346,11 @@ the Hillstrom section these are counts, not tests.
 | X-learner | 49.6 (20 of 20) | 52.3 (20 of 20) | 45.8 (20 of 20) |
 | DR-learner | 45.9 (20 of 20) | 52.4 (20 of 20) | 29.8 (16 of 20) |
 
+The forest column depends on the processor. It comes from Apple silicon;
+on the Intel-compatible processors of GitHub's Linux and Windows runners,
+each mean differs by up to 0.1 from these, so the README check allows that
+much in this column (see Running it).
+
 The Hillstrom section's headline, that all four uplift learners beat the
 response model on every split, holds only on boosting. On linear models
 the S-learner collapses here as it does on synthetic data, ahead of the
@@ -449,7 +454,7 @@ so the declared floor is tested rather than assumed.
 ```bash
 python3 -m venv .venv && source .venv/bin/activate
 pip install -e ".[dev]"
-pytest                          # 284 tests, 1 skipped
+pytest                          # 305 tests, 1 skipped
 ```
 
 The editable install matters: the tests import `uplift`, and bare `pytest`
@@ -480,21 +485,36 @@ operating system in `results/*_environment.csv`, and the README check fails
 if those records stop matching the lock. Python and the operating system
 are recorded but not enforced, so results can be regenerated on Windows,
 macOS or Linux, but not every number then matches. The committed results
-come from macOS on Apple silicon. On Linux on x86, with the same
-libraries, the random forests give different numbers: on the Hillstrom
-split the tests refit, one learner's Qini area moves by 0.5. The boosted
-and linear models matched on the seed and split refitted. Whether the
-forest numbers quoted above hold on Linux is untested. The tests that
-refit a committed run therefore run only under the lock, and the forest
-ones only on the operating system and processor that produced them.
+come from macOS on Apple silicon. The first full regeneration, on
+GitHub's Linux, macOS and Windows runners in December 2026, reproduced
+every file outside the base-model check exactly on all three. Within it:
+
+- The random forests give different numbers on x86, the same on Linux
+  as on Windows. Single runs move a long way (one Hillstrom profit by
+  17), but no comparison changes significance, no significant one
+  changes direction, and no power verdict changes. The Hillstrom
+  forest means move by up to 0.086, so the base-model section quotes
+  them with an allowance of 0.1; without it, the DR-learner's would
+  read 29.7 rather than 29.8.
+- The linear models on Hillstrom differ in 9 of 140 rows, by at most
+  0.001 of a Qini area, on all three runners, macOS included; rerun on
+  the machine that produced them, they reproduce exactly. No number
+  quoted here changes.
+
+The tests that refit a committed run therefore run only under the lock,
+and the forest ones only on the operating system and processor that
+produced them.
 
 The `regenerate results` workflow in `.github/workflows/regenerate.yml`
-answers the cross-platform question. Started by hand from the Actions tab,
-it reruns every script under the lock on Linux, macOS and Windows,
-compares each platform's results with the committed ones file by file,
-and checks this README against them. Any difference fails it, and the
-run's summary page shows which files differ, in which column and by how
-much. It takes a few hours, nearly all of it the synthetic power run.
+reruns the check. Started by hand from the Actions tab, it reruns every
+script under the lock on Linux, macOS and Windows, compares each
+platform's results with the committed ones file by file, and checks this
+README against them. Row-level differences like those above are
+reported on the run's summary page, by file, column and size, but do
+not fail it. It fails only when a conclusion changes: a comparison's
+significance after Holm, the direction of a significant one, a power
+verdict, or a number this README quotes. It takes about an hour and
+a half.
 
 Hillstrom downloads on first run to `data/raw` and is not committed.
 
