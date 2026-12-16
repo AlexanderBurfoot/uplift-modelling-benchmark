@@ -1,21 +1,64 @@
-# Uplift modelling benchmark
+# Uplift modelling benchmark for marketing
 
-Estimating who a treatment actually changes, and measuring when the estimate
-can be trusted.
+Which customers a campaign actually changes, and when a model's answer can
+be trusted.
 
-A standard A/B test returns one number: the average effect across everyone.
-That number hides the thing a targeting decision needs, which is that most
-populations contain people the treatment persuades, people who would have
-converted regardless, people who never convert, and people the treatment
-puts off. Uplift modelling estimates the effect per individual so those
-groups can be separated.
+A test campaign (an email, an ad, a discount, sent to some customers and
+held back from others) returns one number: the average lift. That number
+hides what a targeting decision needs. Most customer bases contain people
+the campaign persuades, people who would have bought anyway, people who
+never buy, and people the campaign puts off. Uplift modelling estimates
+the effect customer by customer, so the campaign can go where it changes
+behaviour rather than to everyone.
 
-The difficulty is that the per-individual effect is never observable. Each
-person is either treated or not, so there is no ground truth to score
-against, and uplift models are normally evaluated only on ranking quality.
-**This repo adds a synthetic generator where the true per-person effect is
-known exactly**, which makes estimation error measurable and turns "which
-learner ranks best" into "which learner fails, when, and why".
+The difficulty is that a customer's own effect is never observable. Each
+customer was either contacted or not, so there is no ground truth to score
+against, and uplift models are normally judged only on how they rank.
+**This repo adds a synthetic generator where every customer's true effect
+is known exactly**, which makes estimation error measurable and turns
+"which method ranks best" into "which method fails, when, and why". It
+answers three questions a marketing team has to settle before trusting an
+uplift model: which methods hold up, why the usual "likely to buy" model
+is the wrong one to target with, and how large a test campaign has to be.
+
+## What this tells a marketing team
+
+**Don't target the customers most likely to buy.** The usual shortcut is a
+"likely to buy" model: rank customers by how likely they are to convert
+and contact the top of the list. That ranks the wrong thing, because the
+customers likeliest to buy include many who would buy without the
+campaign. On Hillstrom's email experiment, contacting the top 30% by
+likelihood to visit brought 113.0 incremental visits on average, against
+142.8 to 148.4 for the five uplift learners. What it does capture comes
+through a leak: it is fitted on contacted and uncontacted customers
+together, so the contacted customers' responses carry part of the effect
+into it. Fitted on the uncontacted customers alone, it beats random
+targeting on only 8 of the 20 splits.
+
+**Size the test campaign for the decision.** In a campaign that lifts
+conversion by 5 points on average, a test of 20,000 customers is enough
+for the S-, X- and DR-learners to beat random targeting reliably, and
+80,000 for all four meta-learners to beat the response model. A 1-point
+lift needs roughly 25 times as many customers. Hillstrom's email lifted
+visits by 4.5 points, and with 10,000 customers no learner reliably beat
+random. Telling two uplift methods apart takes far more: 320,000
+customers at the earliest, and some pairs were never told apart up to
+1,280,000.
+
+**No method is best on every model.** Which uplift learner ranks customers
+best depends on the prediction model it is built on, so a benchmark on one
+model cannot name a winner. On gradient-boosted trees none of the 18
+comparisons between two meta-learners survives the correction for multiple
+comparisons; on random forests the X-learner leads when few customers are
+treated; on linear models the S-learner ranks customers almost exactly as
+the response model does. What holds on all three is that the uplift
+learners, the linear S-learner apart, rank better than the response model
+on average.
+
+The sections below give the evidence.
+[Using this on your own campaign](docs/USING_ON_YOUR_CAMPAIGN.md) shows
+how to apply the methods to a team's own test: the data needed, running
+the learners, reading the Qini curve and choosing how many to contact.
 
 ## What is here
 
@@ -27,6 +70,7 @@ learner ranks best" into "which learner fails, when, and why".
 | `uplift/registry.py` | Which learners each run fits |
 | `uplift/metrics.py` | Qini curve and area; PEHE and effect correlation as oracle metrics |
 | `uplift/data.py` | Hillstrom email experiment loader |
+| `docs/USING_ON_YOUR_CAMPAIGN.md` | Applying the learners to a team's own test campaign |
 
 The learners are written from their definitions rather than imported, and
 `tests/test_reference.py` checks them against causalml's implementations:
@@ -470,6 +514,22 @@ of one, so its synthetic cells are dashes.
 | X-learner against the uplift forest | — | — | not by 42,693 |
 | DR-learner against the uplift forest | — | — | not by 42,693 |
 
+**Reading this for a test campaign.** Each size counts every customer in
+the test, contacted and held back together. The rows ask three questions
+a team puts to its test. "Beats random" asks whether contacting the
+customers a model ranks highest brings more incremental conversions than
+contacting as many chosen at random, that is, whether the model is worth
+using at all. "Beats the response model" asks whether it is worth
+replacing a "likely to buy" model. "Against" asks which of two uplift
+methods to use. For a campaign lifting conversion by about 5 points, a
+test of 20,000 customers answers the first for the S-, X- and
+DR-learners, the second needs 80,000 for every meta-learner, and the
+third needs 320,000 for the first pair to separate, while others stay
+unresolved at 1,280,000. A campaign lifting conversion by 1 point needs
+roughly 25 times as many customers, for the reason the next paragraph
+gives, so with a small expected lift and an ordinary test, the honest
+plan is a larger test or no model.
+
 **A 1pp effect needs roughly 25 times the sample of a 5pp one.** Detection
 depends on the effect against noise that shrinks as one over the square
 root of the sample, so a fifth of the effect needs 25 times the people.
@@ -508,7 +568,7 @@ so the declared floor is tested rather than assumed.
 ```bash
 python3 -m venv .venv && source .venv/bin/activate
 pip install -e ".[dev]"
-pytest                          # 327 tests, 1 skipped
+pytest                          # 347 tests, 1 skipped
 ```
 
 The editable install matters: the tests import `uplift`, and bare `pytest`
@@ -580,12 +640,32 @@ own environment on the lock; the commands are at the top of that file.
 
 ## Scope
 
+This is a benchmark for marketing and advertising decisions: which
+customers to send a campaign, show an ad or offer a discount, learned from
+a test in which some customers were held back at random.
+
 Everything here assumes randomised assignment. None of these learners
 corrects for confounding, and applying them to observational data (ad
-exposure logs, self-selected enrolments) produces confident nonsense. The
+exposure logs, customers who opted in, past campaigns aimed at chosen
+segments) produces confident nonsense. The
 Qini definition used is stated in `uplift/metrics.py`, because several
 incompatible ones circulate and comparing numbers across implementations
 without checking which is in use is a common error.
+
+Two limits are deliberate:
+
+- **Outcomes are 0/1: bought or not, visited or not.** Revenue and spend
+  are not supported, and the learners raise an error on any outcome that
+  is not 0/1 rather than quietly treating spend as categories. Spend is
+  zero for nearly every Hillstrom customer, so it carries less signal than
+  conversion, which is already hard to measure, and a second family of
+  learners for it would need its own synthetic validation
+  (`docs/DECISIONS.md`, 2026-10-11).
+- **One campaign against no campaign.** Every experiment here compares a
+  single treatment with a held-back control group. Choosing between
+  several offers for each customer (which discount, which creative) is a
+  different problem, needing an effect estimate per offer, and is not
+  covered.
 
 Not included: methods that estimate a propensity score to correct for
 confounding, difference-in-differences, instrumental variables, or anything

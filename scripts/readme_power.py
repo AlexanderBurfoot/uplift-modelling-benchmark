@@ -11,7 +11,9 @@ from __future__ import annotations
 
 import math
 from pathlib import Path
+from typing import NamedTuple
 
+import numpy as np
 import pandas as pd
 
 from scripts.readme_common import (
@@ -203,6 +205,67 @@ def scaling_claims(summaries: dict[str, pd.DataFrame]) -> list[Claim]:
     ]
 
 
+META_LEARNERS = [name for name in LEARNER_NAMES.values() if name != FOREST]
+# The meta-learners the campaign paragraphs name as beating random from the
+# smallest size; the T-learner, left out, must need more.
+EARLY_AGAINST_RANDOM = ["s-learner", "x-learner", "dr-learner"]
+
+
+class CampaignSizes(NamedTuple):
+    """Baseline sizes quoted where the README restates the table for a campaign.
+
+    Each is NaN where the wording around it stops holding, so its claim fails.
+    """
+
+    early: float  # the S-, X- and DR-learners beat random, the T-learner later
+    over_response: float  # every meta-learner beats the response model
+    first_pair: float  # the first pair of meta-learners told apart
+    unresolved: float  # the largest size run, while a pair stays unresolved
+
+
+def campaign_sizes(summaries: dict[str, pd.DataFrame]) -> CampaignSizes:
+    """The baseline sizes behind each campaign question, as the prose words them."""
+
+    def first(gap: str) -> float:
+        return first_size(summaries, "baseline", gap)
+
+    early = float(
+        np.max([first(f"{name} minus random") for name in EARLY_AGAINST_RANDOM])
+    )
+    t_later = not first("t-learner minus random") <= early
+    pairs = [first(gap) for _, _, gap in PAIRS]
+    separated = [size for size in pairs if not math.isnan(size)]
+    return CampaignSizes(
+        early=unless(t_later, early),
+        over_response=float(
+            np.max([first(f"{name} minus response") for name in META_LEARNERS])
+        ),
+        first_pair=min(separated, default=math.nan),
+        unresolved=unless(len(separated) < len(pairs), max(SIZES)),
+    )
+
+
+def campaign_claims(summaries: dict[str, pd.DataFrame]) -> list[Claim]:
+    """The paragraph that reads the table as questions a test campaign answers."""
+    sizes = campaign_sizes(summaries)
+    large = SCENARIOS["baseline"]["effect_size"]
+    small = SCENARIOS["small_effect"]["effect_size"]
+    return [
+        (
+            r"lifting conversion by about (\d) points, a test of (\d[\d,]*) "
+            r"customers answers the first",
+            [large * PERCENT, sizes.early],
+        ),
+        (r"the second needs (\d[\d,]*) for every meta-learner", [sizes.over_response]),
+        (r"the third needs (\d[\d,]*) for the first pair", [sizes.first_pair]),
+        (r"others stay unresolved at (\d[\d,]*)", [sizes.unresolved]),
+        (
+            r"lifting conversion by (\d) point needs roughly (\d+) times",
+            [small * PERCENT, (large / small) ** 2],
+        ),
+    ]
+
+
 # The size at which the prose quotes the X-learner's lead over the T-learner
 # before it shrinks; the largest size run is the other end.
 GAP_QUOTED_AT = 80_000
@@ -247,12 +310,24 @@ def detected_against_random(summary: pd.DataFrame, n: int) -> set[str]:
     return set(against_random.index[against_random["detectable"]])
 
 
+def detected_by_size(summary: pd.DataFrame) -> dict[int, set[str]]:
+    """The rankings that beat random detectably, at each size run."""
+    sizes = sorted(summary.index.get_level_values("n").unique())
+    return {n: detected_against_random(summary, n) for n in sizes}
+
+
+def largest_size_beating_nothing(summary: pd.DataFrame) -> int:
+    """The largest size at which no ranking beats random detectably."""
+    detected = detected_by_size(summary)
+    return max(n for n, found in detected.items() if not found)
+
+
 def hillstrom_claims(summaries: dict[str, pd.DataFrame], effect: float) -> list[Claim]:
     """The Hillstrom paragraph: where detection starts and why it is optimistic."""
     hillstrom = summaries[HILLSTROM]
-    sizes = sorted(hillstrom.index.get_level_values("n").unique())
-    detected = {n: detected_against_random(hillstrom, n) for n in sizes}
-    none_yet = max(n for n in sizes if not detected[n])
+    detected = detected_by_size(hillstrom)
+    sizes = sorted(detected)
+    none_yet = largest_size_beating_nothing(hillstrom)
     first = min(n for n in sizes if detected[n])
     full = max(sizes)
     uplift = {f"{name} minus random" for name in LEARNER_NAMES.values()}
@@ -322,6 +397,7 @@ def check_power(readme: str, results_dir: Path = RESULTS) -> tuple[list[str], in
     effect = pd.read_csv(results_dir / "hillstrom_ate.csv")["effect"].iloc[0]
     claims = [
         *design_claims(seeds, full_sample),
+        *campaign_claims(summaries),
         *scaling_claims(summaries),
         *learner_gap_claims(summaries, seeds),
         *hillstrom_claims(summaries, effect),

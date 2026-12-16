@@ -3,6 +3,7 @@
 from uplift.dgp import DGPConfig, generate
 from uplift.learners import (
     ControlResponseModel,
+    DRLearner,
     ResponseModel,
     SLearner,
     TLearner,
@@ -32,6 +33,7 @@ __all__ = [
     "SLearner",
     "TLearner",
     "XLearner",
+    "DRLearner",
     "UpliftForest",
     "UpliftTree",
     "qini_curve",

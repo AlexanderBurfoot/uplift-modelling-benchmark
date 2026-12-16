@@ -4,6 +4,7 @@ The most common way a portfolio repo embarrasses its author is a README
 quoting numbers from a run that no longer matches the code. This compares
 every number the README reports with the results files:
 
+    marketing summary    the Hillstrom, sample-size and base-model files below
     synthetic section    results/synthetic_{results,comparisons,leak}.csv
     Hillstrom section    results/hillstrom_{results,stability,ate}.csv
     sample-size section  results/{power,hillstrom_power}_{results,summary}.csv
@@ -11,8 +12,8 @@ every number the README reports with the results files:
 
 In every section every number must be accounted for: a number that no check
 covers is itself a failure, so new prose cannot slip past. The checks live
-in readme_synthetic.py, readme_hillstrom.py, readme_power.py and
-readme_base_models.py.
+in readme_marketing.py, readme_synthetic.py, readme_hillstrom.py,
+readme_power.py and readme_base_models.py.
 
 It also requires each results environment record to match
 requirements-results.txt, so a lock changed without regenerating the
@@ -34,10 +35,12 @@ from scripts.pinned_environment import LOCK, RECORDS, check_records  # noqa: E40
 from scripts.readme_base_models import check_base_models  # noqa: E402
 from scripts.readme_common import README, RESULTS  # noqa: E402
 from scripts.readme_hillstrom import check_hillstrom  # noqa: E402
+from scripts.readme_marketing import check_marketing  # noqa: E402
 from scripts.readme_power import check_power  # noqa: E402
 from scripts.readme_synthetic import check_synthetic  # noqa: E402
 
 CHECKS = [
+    ("marketing", check_marketing),
     ("synthetic", check_synthetic),
     ("Hillstrom", check_hillstrom),
     ("sample-size", check_power),
