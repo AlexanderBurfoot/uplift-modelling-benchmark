@@ -32,8 +32,8 @@ def test_the_committed_summary_matches_the_committed_results(readme):
     "old, new",
     [
         ("brought 113.0 incremental", "brought 123.0 incremental"),
-        ("142.8 to 148.4 for the five", "142.8 to 150.4 for the five"),
-        ("on only 8 of the 20 splits", "on only 9 of the 20 splits"),
+        ("against 142.8 to 148.4", "against 142.8 to 150.4"),
+        ("targeting on only 8 of", "targeting on only 9 of"),
         ("a test of 20,000 customers", "a test of 5,000 customers"),
         ("and\n80,000 for all four", "and\n20,000 for all four"),
         ("visits by 4.5 points", "visits by 5.5 points"),

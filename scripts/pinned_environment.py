@@ -39,6 +39,7 @@ RECORDS = [
     "hillstrom_power_environment.csv",
     "base_model_environment.csv",
     "hillstrom_base_model_environment.csv",
+    "criteo_environment.csv",
 ]
 
 

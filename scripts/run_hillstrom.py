@@ -147,7 +147,9 @@ def evaluate(
     return rows
 
 
-def summarise(results: pd.DataFrame) -> pd.DataFrame:
+def summarise(
+    results: pd.DataFrame, metric_names: list[str] = SUMMARY_METRICS
+) -> pd.DataFrame:
     """Range, mean and standard deviation of each metric across splits.
 
     The spread describes how far one split can sit from another. It is not a
@@ -156,7 +158,7 @@ def summarise(results: pd.DataFrame) -> pd.DataFrame:
     unranked strategy) stays undefined in its summary.
     """
     groups = results.groupby(["learner", "depth"], sort=False)
-    summary = groups[SUMMARY_METRICS].agg(SUMMARY_STATS)
+    summary = groups[metric_names].agg(SUMMARY_STATS)
     summary.columns = [f"{metric}_{stat}" for metric, stat in summary.columns]
     summary.insert(0, "splits", groups.size())
     return summary.reset_index("depth")

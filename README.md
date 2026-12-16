@@ -19,21 +19,26 @@ is known exactly**, which makes estimation error measurable and turns
 "which method ranks best" into "which method fails, when, and why". It
 answers three questions a marketing team has to settle before trusting an
 uplift model: which methods hold up, why the usual "likely to buy" model
-is the wrong one to target with, and how large a test campaign has to be.
+cannot be trusted untested, and how large a test campaign has to be.
 
 ## What this tells a marketing team
 
-**Don't target the customers most likely to buy.** The usual shortcut is a
-"likely to buy" model: rank customers by how likely they are to convert
-and contact the top of the list. That ranks the wrong thing, because the
-customers likeliest to buy include many who would buy without the
-campaign. On Hillstrom's email experiment, contacting the top 30% by
-likelihood to visit brought 113.0 incremental visits on average, against
-142.8 to 148.4 for the five uplift learners. What it does capture comes
-through a leak: it is fitted on contacted and uncontacted customers
-together, so the contacted customers' responses carry part of the effect
-into it. Fitted on the uncontacted customers alone, it beats random
-targeting on only 8 of the 20 splits.
+**Don't assume the customers most likely to buy are the ones a campaign
+moves.** The usual shortcut is a "likely to buy" model: rank customers by
+how likely they are to convert and contact the top of the list. That
+ranks the wrong thing whenever the customers likeliest to buy would mostly
+buy anyway, and whether they would differs from one campaign to the next.
+On Hillstrom's email experiment, contacting the top 30% by likelihood to
+visit brought 113.0 incremental visits on average, against 142.8 to 148.4
+for the five uplift learners. What it did capture came through a leak: it
+is fitted on contacted and uncontacted customers together, so the
+contacted customers' responses carry part of the effect into it. Fitted
+on the uncontacted customers alone, it beats random targeting on only 8 of
+the 20 splits. On Criteo's advertising experiment the same model ranks
+about as well as the uplift learners, with a mean Qini area of 928.8
+against their 872.7 to 956.5, and without the leak: there the users
+likeliest to visit anyway were also, in the main, those the ads moved
+most. Only a test with a held-back group tells the two cases apart.
 
 **Size the test campaign for the decision.** In a campaign that lifts
 conversion by 5 points on average, a test of 20,000 customers is enough
@@ -70,6 +75,7 @@ the learners, reading the Qini curve and choosing how many to contact.
 | `uplift/registry.py` | Which learners each run fits |
 | `uplift/metrics.py` | Qini curve and area; PEHE and effect correlation as oracle metrics |
 | `uplift/data.py` | Hillstrom email experiment loader |
+| `uplift/criteo.py` | Criteo advertising experiment loader |
 | `docs/USING_ON_YOUR_CAMPAIGN.md` | Applying the learners to a team's own test campaign |
 
 The learners are written from their definitions rather than imported, and
@@ -345,6 +351,87 @@ Per-split numbers are in `results/hillstrom_results.csv`, the ranges
 (including the control-only diagnostic) in `results/hillstrom_stability.csv`
 and the A/B result in `results/hillstrom_ate.csv`.
 
+## Results on Criteo
+
+**On an advertising experiment, ranking users by how likely they are to
+visit works about as well as the uplift learners, and here that is not a
+leak.** The users a "likely to buy" model puts first are not always the
+wrong ones. Whether they are is a property of the campaign, and only a
+test with a held-back group shows it.
+
+The data is Criteo's uplift dataset, version 2.1, drawn from advertisers'
+tests in which ads were withheld at random from some users: 13,979,592
+users, 85.0% of them eligible for ads, with a visit to the advertiser's
+site as the outcome and an overall visit rate of 4.7%. The features are
+anonymised. Criteo pooled several advertisers' tests and subsampled the
+data before release, so the rates and the size of the effect are not
+those of one real campaign. It is licensed for non-commercial use only
+(CC BY-NC-SA), downloads on first run and is not committed.
+
+**The plain A/B result.** Across every user, ads raised the probability
+of a visit by **0.0103 (95% CI ±0.0003)**.
+
+Learners are fitted on a fixed random draw of 1,000,000 users, on 70% of
+them and scored on the held-out 30%, repeated over 20 splits as on
+Hillstrom; fitting every learner 20 times on all of them would take many
+hours. Profit is left out: Criteo publishes no costs, and Hillstrom's
+invented email costs would mean nothing for display advertising.
+
+| Strategy | Targets | Qini area, range | Beats response | Incremental visits, mean |
+|---|---|---|---|---|
+| Response model | Top 30% | 652.9 to 1097.7 | — | 2302.5 |
+| S-learner | Top 30% | 654.6 to 1138.2 | 18 of 20 | 2267.4 |
+| T-learner | Top 30% | 727.2 to 1026.0 | 5 of 20 | 2260.4 |
+| X-learner | Top 30% | 736.9 to 1094.4 | 9 of 20 | 2237.9 |
+| DR-learner | Top 30% | 776.4 to 1120.4 | 8 of 20 | 2228.8 |
+| Uplift forest | Top 30% | 703.8 to 1153.7 | 13 of 20 | 2246.3 |
+| Target everyone | Everyone | — | — | 2786.2 |
+
+**The response model is mid-pack, not last.** Its mean Qini area, 928.8,
+sits inside the range of the five uplift learners' means, 872.7 to 956.5.
+The S-learner is ahead of it on 18 of the 20 splits and the uplift forest
+on 13, but the X- and DR-learners on only 9 and 8, and the T-learner on 5.
+At the top 30% it brings more incremental visits on average than any
+uplift learner, 2302.5 against at most 2267.4.
+
+**The leak does not explain it.** Fitted on the held-back users alone, the
+response model's Qini area averages 926.7, and the ordinary model is ahead
+of it on only 11 of the 20 splits, by 2.2 on average. The ranking comes
+from the users themselves: those likeliest to visit without ads are also,
+in the main, those the ads move most. On Hillstrom that explanation found
+no support; here it is the one left.
+
+**The T-learner trails, as on unbalanced synthetic arms.** With only 15%
+of users held back, its model of the held-back arm is fitted on far fewer
+users than its model of the other. It has the lowest mean Qini area,
+872.7, and the S-learner is ahead of it on 17 of the 20 splits. With 15%
+treated, the synthetic scenario in which one arm is equally small, it also
+had the lowest ratio of the uplift learners.
+
+**Targeting everyone brings the most visits, on all 20 splits.** As on
+Hillstrom, contacting every user brings more incremental visits than any
+model's top 30%, 2786.2 on average. Without costs that says nothing about
+whether it pays.
+
+**What this cannot show.** As on Hillstrom, the splits share users, so
+the counts above are not tests. The randomisation is also not quite
+clean: given the features, a classifier predicts who was eligible for
+ads with a held-out AUC of 0.510, against 0.500 when the labels are
+shuffled. The share eligible varies a little with the features, which
+the X- and DR-learners, built on one known share, do not allow for, and
+which could flatter any ranking that follows the same features.
+
+**What the two datasets say together.** On Hillstrom the "likely to buy"
+model captured the fewest incremental visits of any ranking; on Criteo it
+is among the best. Neither could have been told in advance. A team that
+holds back a random group can compare the two kinds of model directly, as
+here, and should, before choosing one.
+
+Per-split numbers are in `results/criteo_results.csv`, the ranges
+(including the control-only diagnostic) in `results/criteo_stability.csv`,
+the A/B result in `results/criteo_ate.csv` and the balance check in
+`results/criteo_balance.csv`.
+
 ## Does the base model matter?
 
 Every meta-learner above is built on the same base model: gradient-boosted
@@ -568,7 +655,7 @@ so the declared floor is tested rather than assumed.
 ```bash
 python3 -m venv .venv && source .venv/bin/activate
 pip install -e ".[dev]"
-pytest                          # 353 tests, 1 skipped
+pytest                          # 386 tests, 1 skipped
 ```
 
 The editable install matters: the tests import `uplift`, and bare `pytest`
@@ -587,6 +674,7 @@ python scripts/run_power.py                 # the sample-size section, synthetic
 python scripts/run_hillstrom_power.py       # the sample-size section, Hillstrom
 python scripts/run_base_models.py           # the base-model section, synthetic
 python scripts/run_hillstrom_base_models.py # the base-model section, Hillstrom
+python scripts/run_criteo.py                # the Criteo section
 ```
 
 The synthetic power run fits every learner but the uplift forest on
@@ -634,7 +722,9 @@ verdict, or a number this README quotes. It takes about an hour and
 a half: the second run took 91 minutes, nearly all of it the synthetic
 sample-size run on Windows.
 
-Hillstrom downloads on first run to `data/raw` and is not committed.
+Hillstrom and Criteo download on first run to `data/raw` and are not
+committed. Criteo's file is 311 MB and checked against a pinned SHA-256;
+its run took 17 minutes here, over half of it the uplift forest.
 
 The skipped test file, `tests/test_reference.py`, checks the meta-learners
 and the uplift tree and forest against causalml. causalml supports only

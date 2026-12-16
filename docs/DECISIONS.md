@@ -737,6 +737,63 @@ meta-learners' gradient-boosted models handle missing values themselves
 and are left alone. Neither dataset has any, so no result changed; the
 guide tells readers to fill them.
 
+## 2026-12-16 — Criteo added as a second real dataset
+
+Criteo's uplift dataset (v2.1) is the standard public advertising uplift
+experiment: 13,979,592 users from advertisers' tests in which ads were
+withheld at random, 85% eligible for ads. A spike found it usable with
+conditions, and `uplift/criteo.py` and `scripts/run_criteo.py` add it.
+
+- **Source and licence.** CC BY-NC-SA 4.0, so it is not committed. Criteo's
+  own link (go.criteo.net) returns 404; the loader downloads Criteo's
+  Hugging Face copy, which needs no login, and refuses it unless its
+  SHA-256 matches the one Hugging Face publishes. A failed or altered
+  download never reaches the cache.
+- **Outcome.** `visit`. Conversion fires for about 0.3% of users, which
+  leaves too few converters in a held-out control arm. `exposure` (whether
+  an ad was shown) happens after assignment and only in the treated arm,
+  so it is neither feature nor outcome.
+- **A fixed draw of 1,000,000 users.** At that size one split fits every
+  learner in about 46 seconds, 28 of them the uplift forest, and the run
+  takes 17 minutes. All 14 million would take many hours for 20 splits,
+  and the draw already holds about 150,000 held-back users. The A/B
+  result uses every user.
+- **Duplicates kept.** The spike suggested removing the 11.8% of rows that
+  duplicate another exactly. They are 95.4% treated and none visited, so
+  removing them would cut the treated share to 0.82 and inflate the
+  effect. They are distinct users who share a feature profile: rows that
+  share features but not outcomes are treated at 0.848, as the
+  randomisation intends.
+- **Balance is measured, not assumed.** Criteo pooled several advertisers'
+  tests. `criteo_balance.csv` records a classifier predicting treatment
+  from the features: held-out AUC 0.510, against 0.500 on shuffled labels.
+  The treated share varies slightly with the features, which the X- and
+  DR-learners, built on one known share, do not allow for; the README
+  says so.
+- **No profit.** Criteo publishes no costs, and Hillstrom's invented email
+  costs would mean nothing for display ads, so the Criteo files carry Qini
+  area and incremental visits only.
+- **Not in the power or base-model runs.** Both answer their question on
+  the synthetic data and Hillstrom already; adding Criteo would multiply
+  its run time for no new question.
+
+The result changed the README's headline. On Criteo the response model
+ranks within the uplift learners' range (mean Qini area 928.8, against
+872.7 to 956.5), and its control-only version scores nearly the same, so
+the leak does not explain it: the users likeliest to visit anyway are
+also those the ads move most. On Hillstrom the same model ranks worst. The
+summary therefore no longer says "don't target the customers most likely
+to buy" but "don't assume they are the ones a campaign moves": only a
+test with a held-back group tells the two cases apart. The T-learner
+trails on Criteo, as it does on unbalanced synthetic arms, where one arm
+is equally small.
+
+`scripts/readme_criteo.py` checks the new section the way the Hillstrom
+section is checked, and the marketing summary's Criteo claim with it. A
+test refits one committed split of the boosted learners; it runs only
+under the lock and when the file has been downloaded. The regenerate job
+runs the Criteo script on all three platforms.
+
 ## Open
 
 Nothing open.

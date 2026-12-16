@@ -7,13 +7,14 @@ every number the README reports with the results files:
     marketing summary    the Hillstrom, sample-size and base-model files below
     synthetic section    results/synthetic_{results,comparisons,leak}.csv
     Hillstrom section    results/hillstrom_{results,stability,ate}.csv
+    Criteo section       results/criteo_{results,stability,ate,balance}.csv
     sample-size section  results/{power,hillstrom_power}_{results,summary}.csv
     base-model section   results/base_model_{results,comparisons}.csv
 
 In every section every number must be accounted for: a number that no check
 covers is itself a failure, so new prose cannot slip past. The checks live
 in readme_marketing.py, readme_synthetic.py, readme_hillstrom.py,
-readme_power.py and readme_base_models.py.
+readme_criteo.py, readme_power.py and readme_base_models.py.
 
 It also requires each results environment record to match
 requirements-results.txt, so a lock changed without regenerating the
@@ -34,6 +35,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 from scripts.pinned_environment import LOCK, RECORDS, check_records  # noqa: E402
 from scripts.readme_base_models import check_base_models  # noqa: E402
 from scripts.readme_common import README, RESULTS  # noqa: E402
+from scripts.readme_criteo import check_criteo  # noqa: E402
 from scripts.readme_hillstrom import check_hillstrom  # noqa: E402
 from scripts.readme_marketing import check_marketing  # noqa: E402
 from scripts.readme_power import check_power  # noqa: E402
@@ -43,6 +45,7 @@ CHECKS = [
     ("marketing", check_marketing),
     ("synthetic", check_synthetic),
     ("Hillstrom", check_hillstrom),
+    ("Criteo", check_criteo),
     ("sample-size", check_power),
     ("base-model", check_base_models),
 ]

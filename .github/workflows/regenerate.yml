@@ -35,6 +35,7 @@ jobs:
           - run_hillstrom_power
           - run_base_models
           - run_hillstrom_base_models
+          - run_criteo
     defaults:
       run:
         shell: bash

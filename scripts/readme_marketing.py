@@ -1,7 +1,8 @@
 """Check the README's marketing summary against the results it summarises.
 
-The summary restates findings from three later sections: the response
-model's leak on Hillstrom, the sample sizes, and the base-model check.
+The summary restates findings from four later sections: the response
+model on Hillstrom and on Criteo, the sample sizes, and the base-model
+check.
 Each number is recomputed from the same results files those sections are
 checked against, so the summary cannot drift from them.
 """
@@ -12,7 +13,7 @@ from pathlib import Path
 
 import pandas as pd
 
-from scripts import readme_base_models, readme_hillstrom, readme_power
+from scripts import readme_base_models, readme_criteo, readme_hillstrom, readme_power
 from scripts.readme_common import (
     PERCENT,
     RESULTS,
@@ -22,7 +23,7 @@ from scripts.readme_common import (
     section,
     unless,
 )
-from scripts.run_hillstrom import TARGET_FRACTION
+from scripts.run_hillstrom import TARGET_FRACTION, UNRANKED
 from scripts.run_synthetic import SCENARIOS
 
 HEADING = "## What this tells a marketing team"
@@ -45,6 +46,18 @@ def leak_claims(results: pd.DataFrame, stability: pd.DataFrame) -> list[Claim]:
         (
             r"beats random targeting on only (\d+) of the (\d+) splits",
             [int((control > 0).sum()), len(control)],
+        ),
+    ]
+
+
+def criteo_claims(results: pd.DataFrame) -> list[Claim]:
+    """The same model on Criteo, ranking within the uplift learners' range."""
+    ranked = results[results["learner"] != UNRANKED]
+    by_split = ranked.pivot(index="seed", columns="learner", values="qini_auc")
+    return [
+        (
+            r"mean Qini area of (\d+\.\d) against their (\d+\.\d) to (\d+\.\d)",
+            readme_criteo.response_standing(by_split),
         ),
     ]
 
@@ -93,15 +106,16 @@ def model_claims(comparisons: pd.DataFrame) -> list[Claim]:
     ]
 
 
-def load(results_dir: Path) -> tuple[list, dict, pd.DataFrame] | str:
-    """The Hillstrom, power and base-model results the summary draws on."""
+def load(results_dir: Path) -> tuple[list, pd.DataFrame, dict, pd.DataFrame] | str:
+    """The Hillstrom, Criteo, power and base-model results the summary draws on."""
     hillstrom = readme_hillstrom.load(results_dir)
+    criteo = readme_criteo.load(results_dir)
     power = readme_power.load(results_dir)
     base_models = readme_base_models.load(results_dir)
-    for loaded in (hillstrom, power, base_models):
+    for loaded in (hillstrom, criteo, power, base_models):
         if isinstance(loaded, str):
             return loaded
-    return list(hillstrom), power[0], base_models[1]
+    return list(hillstrom), criteo[0], power[0], base_models[1]
 
 
 def check_marketing(readme: str, results_dir: Path = RESULTS) -> tuple[list[str], int]:
@@ -112,9 +126,10 @@ def check_marketing(readme: str, results_dir: Path = RESULTS) -> tuple[list[str]
     loaded = load(results_dir)
     if isinstance(loaded, str):
         return [loaded], 0
-    (results, stability, ate), summaries, comparisons = loaded
+    (results, stability, ate), criteo_results, summaries, comparisons = loaded
     claims = [
         *leak_claims(results, stability),
+        *criteo_claims(criteo_results),
         *sizing_claims(summaries, ate["effect"]),
         *model_claims(comparisons),
     ]
