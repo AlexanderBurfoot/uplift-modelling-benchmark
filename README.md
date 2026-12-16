@@ -716,7 +716,9 @@ and the forest ones only on the operating system and processor that
 produced them. The uplift forest was added after that regeneration and
 checked by a second, on 16 December 2026: every file it appears in
 reproduced exactly on all three runners, so its numbers do not depend on
-the processor, and the differences above were the only ones.
+the processor, and the differences above were the only ones. A third,
+after Criteo was added, reproduced every Criteo file exactly on all three
+as well.
 
 The `regenerate results` workflow in `.github/workflows/regenerate.yml`
 reruns the check. Started by hand from the Actions tab, it reruns every

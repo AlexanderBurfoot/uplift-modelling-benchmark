@@ -794,6 +794,23 @@ test refits one committed split of the boosted learners; it runs only
 under the lock and when the file has been downloaded. The regenerate job
 runs the Criteo script on all three platforms.
 
+## 2026-12-16 — Third regeneration: Criteo reproduces on every platform
+
+Run 49778834257 regenerated all seven scripts on all three runners after
+Criteo was added. Every Criteo file (results, stability, A/B result and
+balance check) reproduced exactly on Linux, macOS and Windows, so none of
+its numbers depends on the processor; the 311 MB download, checked
+against the pinned hash, succeeded on each. Every other file matched the
+second run: exact everywhere but the known base-model differences. No
+conclusion changed and the README check passed on all three.
+
+Two macOS jobs were cancelled on the first attempt because GitHub could
+not acquire a macOS runner ("not acquired by Runner of type hosted even
+after multiple attempts"); they never started. Rerunning the failed jobs
+on the same commit passed. A missing file counts as a changed conclusion
+in the compare step, which is why a capacity failure turned the run red;
+that is the intended strictness, and the rerun is the remedy.
+
 ## Open
 
 Nothing open.
