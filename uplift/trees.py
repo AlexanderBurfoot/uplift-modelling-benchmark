@@ -76,12 +76,26 @@ class Counts(NamedTuple):
         return self.treated + self.control
 
 
+def require_finite(X: np.ndarray) -> None:
+    """Refuse missing or infinite feature values.
+
+    Binning has no place for them: a NaN would become a cut point of its own
+    and sort into an arbitrary bin, without any error, so it is stopped here.
+    """
+    if not np.isfinite(X).all():
+        raise ValueError(
+            "X holds missing or infinite values; fill them before fitting or "
+            "scoring an uplift tree or forest"
+        )
+
+
 def bin_edges(X: np.ndarray) -> list[np.ndarray]:
     """Per feature, the cut points between its bins.
 
     Midpoints between distinct values when there are at most MAX_BINS of
     them, otherwise quantiles.
     """
+    require_finite(X)
     edges = []
     for column in X.T:
         distinct = np.unique(column)
@@ -95,6 +109,7 @@ def bin_edges(X: np.ndarray) -> list[np.ndarray]:
 
 def apply_bins(X: np.ndarray, edges: list[np.ndarray]) -> np.ndarray:
     """Each value replaced by the number of its bin, 0 for the lowest."""
+    require_finite(X)
     columns = [
         np.searchsorted(cuts, column, side="right")
         for column, cuts in zip(X.T, edges, strict=True)

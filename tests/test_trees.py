@@ -166,3 +166,24 @@ def test_trees_refuse_an_outcome_that_is_not_zero_or_one(learner, step):
     X, treatment, y = step
     with pytest.raises(ValueError):
         learner().fit(X, treatment, y * 2.5)
+
+
+@pytest.mark.parametrize("learner", [UpliftTree, UpliftForest])
+@pytest.mark.parametrize("bad", [np.nan, np.inf])
+def test_trees_refuse_missing_or_infinite_features_when_fitting(learner, bad, step):
+    X, treatment, y = step
+    X = X.copy()
+    X[::7, 0] = bad
+    with pytest.raises(ValueError, match="missing or infinite"):
+        learner().fit(X, treatment, y)
+
+
+@pytest.mark.parametrize("learner", [UpliftTree, UpliftForest])
+def test_trees_refuse_missing_features_when_scoring(learner, step):
+    X, treatment, y = step
+    fitted = learner(**({"n_trees": 2} if learner is UpliftForest else {}))
+    fitted.fit(X, treatment, y)
+    X = X.copy()
+    X[0, 0] = np.nan
+    with pytest.raises(ValueError, match="missing or infinite"):
+        fitted.predict_uplift(X)

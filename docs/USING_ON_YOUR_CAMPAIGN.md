@@ -33,8 +33,8 @@ information that will not exist before the next send.
 
 **Missing values filled.** Fill gaps before fitting, for example with the
 median and a 0/1 column marking where a value was missing. The
-gradient-boosted models handle gaps themselves, but the uplift forest
-does not, and it does not raise an error when given them.
+gradient-boosted models handle gaps themselves; the uplift forest does
+not, and stops with an error if given them.
 
 **One hold-back rate for everyone.** The X- and DR-learners use the share
 of customers assigned the campaign, which they take from the data. If

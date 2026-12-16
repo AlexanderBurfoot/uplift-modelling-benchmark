@@ -568,7 +568,7 @@ so the declared floor is tested rather than assumed.
 ```bash
 python3 -m venv .venv && source .venv/bin/activate
 pip install -e ".[dev]"
-pytest                          # 347 tests, 1 skipped
+pytest                          # 353 tests, 1 skipped
 ```
 
 The editable install matters: the tests import `uplift`, and bare `pytest`

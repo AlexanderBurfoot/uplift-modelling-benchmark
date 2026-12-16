@@ -726,6 +726,17 @@ the README check passed on all three, and the marketing summary and
 campaign paragraph, added after the run started, pass against the Linux
 and Windows results too. No new allowance was needed.
 
+## 2026-12-16 — Uplift trees refuse missing feature values
+
+Writing the campaign guide showed that the uplift tree and forest
+accepted NaN in X without complaint. Binning has no place for it: a NaN
+became a cut point of its own and sorted into an arbitrary bin. Both now
+raise on missing or infinite values, when fitting and when scoring, as
+the learners already raise on an outcome that is not 0/1. The
+meta-learners' gradient-boosted models handle missing values themselves
+and are left alone. Neither dataset has any, so no result changed; the
+guide tells readers to fill them.
+
 ## Open
 
 Nothing open.
