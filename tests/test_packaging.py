@@ -77,3 +77,15 @@ def test_every_tested_python_version_is_declared_in_classifiers():
     tested = set(re.findall(r'"(\d+\.\d+)"', workflow.split("python-version:")[1]))
     classified = set(re.findall(r"Python :: (\d+\.\d+)", PYPROJECT))
     assert tested <= classified, f"CI tests {sorted(tested - classified)}, not declared"
+
+
+def test_the_package_version_matches_pyproject():
+    import uplift
+
+    declared = re.search(r'^version = "([^"]+)"', PYPROJECT, re.MULTILINE).group(1)
+    assert uplift.__version__ == declared
+
+
+def test_the_declared_licence_file_exists():
+    named = re.search(r'^license-files = \["([^"]+)"\]', PYPROJECT, re.MULTILINE).group(1)
+    assert (ROOT / named).read_text().startswith("MIT License")

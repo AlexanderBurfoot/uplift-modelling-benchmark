@@ -655,11 +655,19 @@ so the declared floor is tested rather than assumed.
 ```bash
 python3 -m venv .venv && source .venv/bin/activate
 pip install -e ".[dev]"
-pytest                          # 386 tests, 1 skipped
+pytest                          # 381 passed, 8 skipped
 ```
 
 The editable install matters: the tests import `uplift`, and bare `pytest`
 without it will fail at collection.
+
+Of the 8 skipped, 7 refit a committed run and compare it with the stored
+results, which holds only under the library versions that produced them.
+With the lock below installed they run, the random-forest ones only on
+macOS on Apple silicon, where the results were produced; there the count
+becomes 387 passed, 2 skipped. One of those two waits for Criteo's file to be downloaded,
+which the Criteo run does; the other is the causalml check described at
+the end of this section.
 
 Regenerating the results needs the exact library versions they were
 produced with, because a different scikit-learn fits different models and
@@ -765,3 +773,10 @@ confounding, difference-in-differences, instrumental variables, or anything
 else aimed at observational data. The DR-learner's correction uses the known
 assignment rate from the randomisation, not an estimated score, so it is not
 an exception.
+
+## Licence
+
+The code is MIT-licensed; see `LICENSE`. The datasets are not part of
+the repo and keep their own terms: Hillstrom's are its author's to set,
+and Criteo's uplift dataset is licensed CC BY-NC-SA 4.0, for
+non-commercial use with attribution to Diemert et al. (2018).

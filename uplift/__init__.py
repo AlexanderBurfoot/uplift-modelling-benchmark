@@ -1,4 +1,4 @@
-"""Uplift modelling benchmark: learners, metrics and a synthetic oracle."""
+"""Uplift modelling benchmark for marketing: learners, metrics and a synthetic oracle."""
 
 from uplift.dgp import DGPConfig, generate
 from uplift.learners import (
@@ -20,7 +20,7 @@ from uplift.metrics import (
 from uplift.registry import BASE_MODEL_LEARNERS, DIAGNOSTICS, LEARNERS
 from uplift.trees import UpliftForest, UpliftTree
 
-__version__ = "0.1.0"
+__version__ = "1.0.0"
 
 __all__ = [
     "DGPConfig",
