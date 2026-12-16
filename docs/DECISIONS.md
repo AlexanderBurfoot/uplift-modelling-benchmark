@@ -705,6 +705,27 @@ What the spike found:
   bar robots and derivative databases, so the data could not have been
   committed.
 
+## 2026-12-16 — Second regeneration: the uplift forest does not depend on the processor
+
+Run 49738263231 regenerated every script on all three runners after the
+uplift forest was added, in 91 minutes, nearly all of it the synthetic
+power run on Windows. Every file the forest appears in (the synthetic
+results and comparisons, Hillstrom, its stability file and Hillstrom
+power) reproduced exactly on Linux and Windows on x86 as well as on
+macOS. Its split gains take logarithms in the normalisation term, which
+could have differed in the last bit between processors and flipped a
+near-tie split; on this data none did. The Holm p of 0.053 for the
+forest over the DR-learner on unbalanced arms, the comparison nearest
+the line, is therefore the same on every platform.
+
+The only differences were the kinds the first run found: the base-model
+random forests on x86 (largest 3.84 on a synthetic qini_vs_oracle, 17.2
+on a Hillstrom profit), and on macOS 9 Hillstrom base-model rows by at
+most 0.00095 of a Qini area. No conclusion changed on any platform,
+the README check passed on all three, and the marketing summary and
+campaign paragraph, added after the run started, pass against the Linux
+and Windows results too. No new allowance was needed.
+
 ## Open
 
 Nothing open.

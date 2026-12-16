@@ -617,8 +617,10 @@ every file outside the base-model check exactly on all three. Within it:
 
 The tests that refit a committed run therefore run only under the lock,
 and the forest ones only on the operating system and processor that
-produced them. The uplift forest was added after that regeneration, so
-whether its results move between processors has not yet been checked.
+produced them. The uplift forest was added after that regeneration and
+checked by a second, on 16 December 2026: every file it appears in
+reproduced exactly on all three runners, so its numbers do not depend on
+the processor, and the differences above were the only ones.
 
 The `regenerate results` workflow in `.github/workflows/regenerate.yml`
 reruns the check. Started by hand from the Actions tab, it reruns every
@@ -629,7 +631,8 @@ reported on the run's summary page, by file, column and size, but do
 not fail it. It fails only when a conclusion changes: a comparison's
 significance after Holm, the direction of a significant one, a power
 verdict, or a number this README quotes. It takes about an hour and
-a half.
+a half: the second run took 91 minutes, nearly all of it the synthetic
+sample-size run on Windows.
 
 Hillstrom downloads on first run to `data/raw` and is not committed.
 
