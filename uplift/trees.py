@@ -25,7 +25,8 @@ between every pair of distinct values. A feature with no more distinct
 values than that is searched at exactly the same thresholds.
 
 The defaults are causalml's, for UpliftTreeClassifier and
-UpliftRandomForestClassifier, except that the forest grows 100 trees.
+UpliftRandomForestClassifier, with two exceptions: the criterion is ED
+where causalml defaults to KL, and the forest grows 100 trees.
 """
 
 from __future__ import annotations

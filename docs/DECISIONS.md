@@ -595,8 +595,9 @@ normalisation and minimum-size rules term for term. Euclidean distance was
 chosen over KL divergence and DDP: it is bounded and symmetric, so a leaf
 with a conversion rate near zero cannot dominate the gain as it can under
 KL, and unlike DDP it weighs each side of a split by how many customers it
-holds. Defaults are causalml's, except 100 trees rather than 10, so that
-the forest's average is not itself noisy.
+holds. causalml itself defaults to KL, so the criterion is one of two
+departures from its defaults; the other is 100 trees rather than 10, so
+that the forest's average is not itself noisy.
 
 Splits are searched over at most 255 quantile bins per feature, as
 scikit-learn's histogram boosting does, rather than between every pair of
