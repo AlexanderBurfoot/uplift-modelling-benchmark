@@ -649,8 +649,62 @@ splits. The README's "at least twice the incremental visits" no longer
 held (294.8 against 148.4) and now reads "nearly twice"; it is not
 machine-checked, which is how it would have gone stale.
 
+## 2026-12-16 — Project scoped to marketing and advertising
+
+The benchmark is now specifically about marketing and advertising uplift:
+which methods a marketing team can trust, the "likely to buy" response
+model as the mistake to avoid, and how large a test campaign must be. The
+methods and results are unchanged; what changed is who the README is
+written for and what is in scope.
+
+- The README opens on campaigns, ads and discounts, and a summary, "What
+  this tells a marketing team", restates three findings from later
+  sections. It is held to the rule every section is held to: each number
+  is recomputed from the results by `scripts/readme_marketing.py`, which
+  reuses the other sections' loaders, so the summary cannot drift from the
+  sections it summarises.
+- The sample-size section reads its table as the questions a test
+  campaign answers. The sizes it quotes there are computed once, in
+  `readme_power.campaign_sizes`, and the summary uses the same values.
+- Scope states two limits as deliberate: 0/1 outcomes only (2026-10-11),
+  and one campaign against none, not a choice between several offers.
+- `docs/USING_ON_YOUR_CAMPAIGN.md` explains how to apply the learners to a
+  team's own test. It quotes no results, pointing to the README instead,
+  so it has nothing to drift; `tests/test_campaign_guide.py` runs its code
+  blocks in order on synthetic data, so the code cannot drift either.
+
+## 2026-12-16 — Tick Size Pilot feasible, but outside the marketing focus
+
+The Open list carried the Tick Size Pilot, a randomised US equity
+tick-size experiment run from 2016 to 2018, as a candidate second real
+dataset. A spike found it feasible. It is dropped because the project is
+now a marketing and advertising uplift benchmark, and which small-cap
+stocks a wider tick changes says nothing about which customers a campaign
+should contact.
+
+What the spike found:
+
+- Assignment. FINRA's assignment file is free: 2,396 stocks, 1,199 in
+  control and about 400 in each test group. The randomisation was
+  stratified, and it checks out: within each of the 21 strata the test
+  groups got equal counts, and the treated share runs from 0.44 to 0.52.
+- Outcomes. FINRA's monthly Appendix B.I files are public from April
+  2016, about 410 MB compressed per month, with the NBBO and effective
+  spread for each stock.
+- Attrition. Mergers and delistings removed 12 to 14% of each group,
+  balanced across groups, and 59 test stocks moved to control after
+  falling below $1.
+- Result. Group 1 against control, September 2016 to March 2017, on a
+  0/1 outcome: uplift of +0.84 for stocks quoting under 2 cents, +0.68 at
+  2 to 5 cents, −0.02 at 5 to 10 cents and −0.11 over 10 cents, with
+  standard errors of 0.03 to 0.05. The effect is largely mechanical,
+  driven by the spread a stock had before the pilot. Half-month reruns
+  reproduced the pattern, and individual 0/1 labels agreed for 74% of
+  stocks.
+- Terms. FINRA's site terms restrict use to non-commercial purposes and
+  bar robots and derivative databases, so the data could not have been
+  committed.
+
 ## Open
 
-- Tick Size Pilot (randomised US equity tick-size experiment, 2016-2018) as a
-  second real dataset. Assignment data is a single free file from FINRA;
-  outcome data is the open question, and delisted tickers are the risk.
+Nothing open.
