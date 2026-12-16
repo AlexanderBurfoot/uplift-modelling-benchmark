@@ -20,7 +20,7 @@ from __future__ import annotations
 
 import math
 import sys
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from itertools import combinations
 from pathlib import Path
 
@@ -37,12 +37,11 @@ from scripts.run_synthetic import with_default_models  # noqa: E402
 from uplift import metrics  # noqa: E402
 from uplift.data import feature_columns, load_hillstrom  # noqa: E402
 from uplift.learners import (  # noqa: E402
-    DIAGNOSTICS,
-    LEARNERS,
     BaseLearner,
     ControlResponseModel,
     ResponseModel,
 )
+from uplift.registry import FITTED, LEARNERS  # noqa: E402
 
 RESULTS = Path(__file__).resolve().parent.parent / "results"
 
@@ -121,8 +120,9 @@ def evaluate(
     columns: list[str],
     seed: int,
     build: Callable[[type[BaseLearner]], BaseLearner] = with_default_models,
+    learners: Mapping[str, type[BaseLearner]] = FITTED,
 ) -> list[dict]:
-    """Fit every learner and diagnostic on one split and score it on the test.
+    """Fit each of ``learners`` on one split and score it on the test.
 
     ``build`` turns a learner class into an unfitted learner, as in the
     synthetic benchmark, so other base models can be swapped in.
@@ -132,7 +132,7 @@ def evaluate(
     X_train, X_test = train[columns].values, test[columns].values
 
     rows = []
-    for name, cls in {**LEARNERS, **DIAGNOSTICS}.items():
+    for name, cls in learners.items():
         model = build(cls).fit(X_train, train["treatment"], train["outcome"])
         predicted = model.predict_uplift(X_test)
         qini_auc = metrics.qini_auc(test["outcome"], test["treatment"], predicted)

@@ -2,8 +2,6 @@
 
 from uplift.dgp import DGPConfig, generate
 from uplift.learners import (
-    DIAGNOSTICS,
-    LEARNERS,
     ControlResponseModel,
     ResponseModel,
     SLearner,
@@ -18,6 +16,8 @@ from uplift.metrics import (
     qini_coefficient,
     qini_curve,
 )
+from uplift.registry import BASE_MODEL_LEARNERS, DIAGNOSTICS, LEARNERS
+from uplift.trees import UpliftForest, UpliftTree
 
 __version__ = "0.1.0"
 
@@ -25,12 +25,15 @@ __all__ = [
     "DGPConfig",
     "generate",
     "LEARNERS",
+    "BASE_MODEL_LEARNERS",
     "DIAGNOSTICS",
     "ResponseModel",
     "ControlResponseModel",
     "SLearner",
     "TLearner",
     "XLearner",
+    "UpliftForest",
+    "UpliftTree",
     "qini_curve",
     "qini_auc",
     "qini_coefficient",

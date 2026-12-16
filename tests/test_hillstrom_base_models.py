@@ -9,10 +9,13 @@ from scripts.readme_common import README
 from scripts.run_base_models import BASE_MODEL, BASE_MODELS, builder
 from scripts.run_hillstrom import RESULTS, SPLIT_SEEDS, evaluate
 from uplift.data import feature_columns, load_hillstrom
-from uplift.learners import LEARNERS, _default_classifier, _default_regressor
+from uplift.learners import _default_classifier, _default_regressor
+from uplift.registry import BASE_MODEL_FITTED, BASE_MODEL_LEARNERS, LEARNERS
 
 COMMITTED = RESULTS / "hillstrom_base_model_results.csv"
 SPLIT = SPLIT_SEEDS[2]
+# Learners in the main run that have no base models to rebuild on.
+NOT_REBUILT = set(LEARNERS) - set(BASE_MODEL_LEARNERS)
 OFF_THE_LOCK = reproduction_blockers()
 # A forest run reproduces only on the platform that produced it as well.
 BLOCKERS = {
@@ -27,7 +30,9 @@ def frame():
 
 
 def committed_split(path, seed: int) -> pd.DataFrame:
-    return pd.read_csv(path).query("seed == @seed").reset_index(drop=True)
+    """The committed rows of one split, for the learners a base model rebuilds."""
+    committed = pd.read_csv(path).query("seed == @seed and learner not in @NOT_REBUILT")
+    return committed.reset_index(drop=True)
 
 
 def skip_if(blockers: list[str]) -> pytest.MarkDecorator:
@@ -37,7 +42,9 @@ def skip_if(blockers: list[str]) -> pytest.MarkDecorator:
 @skip_if(OFF_THE_LOCK)
 def test_building_from_the_default_base_models_reproduces_the_main_run(frame):
     build = builder(lambda: (_default_classifier(), _default_regressor()))
-    rows = pd.DataFrame(evaluate(frame, feature_columns(frame), SPLIT, build))
+    rows = pd.DataFrame(
+        evaluate(frame, feature_columns(frame), SPLIT, build, BASE_MODEL_FITTED)
+    )
     expected = committed_split(RESULTS / "hillstrom_results.csv", SPLIT)
     pd.testing.assert_frame_equal(rows, expected, rtol=1e-12)
 
@@ -48,7 +55,9 @@ def test_building_from_the_default_base_models_reproduces_the_main_run(frame):
 )
 def test_a_committed_split_reproduces(frame, name):
     build = builder(BASE_MODELS[name])
-    rows = pd.DataFrame(evaluate(frame, feature_columns(frame), SPLIT, build))
+    rows = pd.DataFrame(
+        evaluate(frame, feature_columns(frame), SPLIT, build, BASE_MODEL_FITTED)
+    )
     committed = pd.read_csv(COMMITTED).query(f"{BASE_MODEL} == @name and seed == @SPLIT")
     expected = committed.drop(columns=BASE_MODEL).reset_index(drop=True)
     pd.testing.assert_frame_equal(rows, expected, rtol=1e-12)
@@ -60,7 +69,7 @@ def test_committed_results_cover_every_base_model_split_and_learner():
     assert set(results[BASE_MODEL]) == set(BASE_MODELS)
     assert set(results["seed"]) == set(SPLIT_SEEDS)
     assert (counts == counts.iloc[0]).all()
-    assert set(LEARNERS) <= set(results["learner"])
+    assert set(BASE_MODEL_LEARNERS) <= set(results["learner"])
 
 
 @pytest.fixture

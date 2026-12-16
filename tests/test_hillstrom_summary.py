@@ -22,7 +22,8 @@ from scripts.run_hillstrom import (
     write_outputs,
 )
 from uplift.dgp import DGPConfig, feature_columns, generate
-from uplift.learners import DIAGNOSTICS, LEARNERS, ControlResponseModel
+from uplift.learners import ControlResponseModel
+from uplift.registry import DIAGNOSTICS, LEARNERS
 
 # Response minus its control-only version is 2, 6 and 4: mean 4, SD 2.
 CONTROL_ONLY = ControlResponseModel.name

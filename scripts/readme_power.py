@@ -36,18 +36,24 @@ from scripts.run_power import (
     summarise_power,
 )
 from scripts.run_synthetic import POPULATION, SCENARIOS, SIGNIFICANCE
+from uplift.trees import UpliftForest
 
 HEADING = "## How large an experiment needs to be"
 TABLE = "Baseline (5pp)"
 NEVER = "not by"
 HILLSTROM = "hillstrom"
 COLUMNS = ["baseline", "small_effect", HILLSTROM]
+FOREST = UpliftForest.name
 LEARNER_NAMES = {
     "S-learner": "s-learner",
     "T-learner": "t-learner",
     "X-learner": "x-learner",
     "DR-learner": "dr-learner",
+    "Uplift forest": FOREST,
 }
+# Pairs of meta-learners, run on both datasets. The uplift forest is left
+# out of the synthetic power run (docs/DECISIONS.md, 2026-12-16), so its
+# pairs are rows with a Hillstrom size only.
 PAIRS = [
     ("S-learner", "T-learner", "t-learner minus s-learner"),
     ("S-learner", "X-learner", "x-learner minus s-learner"),
@@ -55,6 +61,11 @@ PAIRS = [
     ("S-learner", "DR-learner", "dr-learner minus s-learner"),
     ("T-learner", "DR-learner", "dr-learner minus t-learner"),
     ("X-learner", "DR-learner", "dr-learner minus x-learner"),
+]
+FOREST_PAIRS = [
+    (label, "the uplift forest", f"{FOREST} minus {name}")
+    for label, name in LEARNER_NAMES.items()
+    if name != FOREST
 ]
 FILES = {
     "power_results.csv": "power_summary.csv",
@@ -72,7 +83,7 @@ def table_rows() -> dict[str, tuple[str, bool]]:
         rows[f"{label} beats random"] = (f"{name} minus random", True)
     for label, name in LEARNER_NAMES.items():
         rows[f"{label} beats the response model"] = (f"{name} minus response", True)
-    for first, second, gap in PAIRS:
+    for first, second, gap in [*PAIRS, *FOREST_PAIRS]:
         rows[f"{first} against {second}"] = (gap, False)
     return rows
 
@@ -195,6 +206,8 @@ def scaling_claims(summaries: dict[str, pd.DataFrame]) -> list[Claim]:
 # The size at which the prose quotes the X-learner's lead over the T-learner
 # before it shrinks; the largest size run is the other end.
 GAP_QUOTED_AT = 80_000
+# The rankings the prose names as the first to beat random on Hillstrom.
+FIRST_TO_BEAT_RANDOM = {"s-learner minus random", f"{FOREST} minus random"}
 
 
 def learner_gap_claims(summaries: dict[str, pd.DataFrame], seeds: int) -> list[Claim]:
@@ -246,8 +259,8 @@ def hillstrom_claims(summaries: dict[str, pd.DataFrame], effect: float) -> list[
     return [
         (r"no learner beats random at (\d[\d,]*) customers", [none_yet]),
         (
-            r"At (\d[\d,]*) only the S-learner does",
-            [unless(detected[first] == {"s-learner minus random"}, first)],
+            r"At (\d[\d,]*) only the S-learner and the uplift forest do",
+            [unless(detected[first] == FIRST_TO_BEAT_RANDOM, first)],
         ),
         (
             r"at the full (\d[\d,]*) every uplift",

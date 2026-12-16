@@ -25,6 +25,7 @@ from scripts.readme_common import (
     prose_of,
     section,
     tables,
+    unless,
 )
 from scripts.run_synthetic import (
     CONFIDENCE,
@@ -38,6 +39,7 @@ from scripts.run_synthetic import (
     summarise,
 )
 from uplift.learners import ControlResponseModel
+from uplift.trees import UpliftForest
 
 HEADING = "## Results on synthetic data"
 RATIO_TABLE = "Response"
@@ -53,7 +55,10 @@ RATIO_ROWS = {
     "sleeping dogs": "sleeping_dogs",
     "Small effect": "small_effect",
 }
-RATIO_COLUMNS = ["response", "s-learner", "t-learner", "x-learner", "dr-learner"]
+# The learners built on a base model; the uplift forest grows its own trees.
+META_LEARNERS = ["s-learner", "t-learner", "x-learner", "dr-learner"]
+FOREST = UpliftForest.name
+RATIO_COLUMNS = ["response", *META_LEARNERS, FOREST]
 
 # The scenarios where anything is measurable, as the comparison table names them.
 COMPARISON_SCENARIOS = {
@@ -68,6 +73,10 @@ COMPARISON_LABELS = {
     "DR − S": "dr-learner minus s-learner",
     "DR − T": "dr-learner minus t-learner",
     "DR − X": "dr-learner minus x-learner",
+    "Uplift forest − S": "uplift-forest minus s-learner",
+    "Uplift forest − T": "uplift-forest minus t-learner",
+    "Uplift forest − X": "uplift-forest minus x-learner",
+    "Uplift forest − DR": "uplift-forest minus dr-learner",
 }
 FILES = ["synthetic_results.csv", "synthetic_comparisons.csv", "synthetic_leak.csv"]
 
@@ -242,7 +251,7 @@ def design_claims(seeds: int, comparisons: pd.DataFrame) -> list[Claim]:
             [len(comparisons), comparisons.index.get_level_values("scenario").nunique()],
         ),
         (
-            r"about (\d\.\d) of the (\d+) would fall below (\d+)% by chance",
+            r"on average (\d\.\d+) of the (\d+) would fall below (\d+)% by chance",
             [len(comparisons) * SIGNIFICANCE, len(comparisons), SIGNIFICANCE * PERCENT],
         ),
         (r"claimed only where it is below (0\.\d+)", [SIGNIFICANCE]),
@@ -298,6 +307,67 @@ def dr_claims(results: pd.DataFrame, comparisons: pd.DataFrame) -> list[Claim]:
     ]
 
 
+def between(
+    comparisons: pd.DataFrame, first: list[str], second: list[str]
+) -> pd.DataFrame:
+    """Comparisons in the measurable scenarios between ``first`` and ``second``."""
+    rows = []
+    for (scenario, comparison), row in comparisons.iterrows():
+        later, _, earlier = comparison.partition(" minus ")
+        one_way = later in first and earlier in second
+        other_way = later in second and earlier in first
+        if scenario in COMPARISON_SCENARIOS.values() and (one_way or other_way):
+            rows.append(row)
+    return pd.DataFrame(rows)
+
+
+def forest_claims(results: pd.DataFrame, comparisons: pd.DataFrame) -> list[Claim]:
+    """The uplift forest paragraph, and the gaps between the meta-learners."""
+    ratio = summarise(results)["qini_vs_oracle"].unstack()[RATIO_COLUMNS].dropna()
+    pehe = summarise(results)["pehe"].unstack()[[*META_LEARNERS, FOREST]]
+    meta = between(comparisons, META_LEARNERS, META_LEARNERS)
+    forest = between(comparisons, [FOREST], META_LEARNERS)
+    forest_survived = forest[forest["p_holm"] < SIGNIFICANCE]
+    meta_survived = (meta["p_holm"] < SIGNIFICANCE).sum()
+    return [
+        (
+            r"highest ratio in (\d) of the (\d) rows that have one",
+            [int((ratio.idxmax(axis=1) == FOREST).sum()), len(ratio)],
+        ),
+        (
+            r"lowest PEHE of the five uplift learners in (\d) of the (\d) scenarios",
+            [int((pehe.idxmin(axis=1) == FOREST).sum()), len(pehe)],
+        ),
+        (
+            r"(\d) of its (\d+) gaps to a meta-learner survive the correction, all "
+            r"in its favour",
+            [
+                unless(
+                    (forest_survived["mean_difference"] > 0).all(), len(forest_survived)
+                ),
+                len(forest),
+            ],
+        ),
+        (
+            r"none of the (\d+) gaps between two of the four meta-learners survives",
+            [unless(meta_survived == 0, len(meta))],
+        ),
+    ]
+
+
+def small_effect_claims(comparisons: pd.DataFrame) -> list[Claim]:
+    """The small-effect row's intervals that exclude zero, and that none survives."""
+    small = comparisons.loc["small_effect"]
+    excluding = sum(interval_sign(row) != 0 for _, row in small.iterrows())
+    survived = sum(holm_sign(row) != 0 for _, row in small.iterrows())
+    return [
+        (
+            r"(\d+) of its (\d+) paired intervals between learners exclude zero",
+            [unless(survived == 0, excluding), len(small)],
+        ),
+    ]
+
+
 def prose_claims(
     results: pd.DataFrame, comparisons: pd.DataFrame, leak: pd.DataFrame
 ) -> list[Claim]:
@@ -341,6 +411,8 @@ def prose_claims(
             [constant_spanning],
         ),
         *dr_claims(results, comparisons),
+        *forest_claims(results, comparisons),
+        *small_effect_claims(comparisons),
         (r"(\d+) seeds", [seeds]),
     ]
 

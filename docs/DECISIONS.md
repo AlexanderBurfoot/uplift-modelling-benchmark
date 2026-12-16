@@ -585,9 +585,71 @@ allowance under the table, and the check ties the stated figure to the
 constant. The counts of splits won stay exact, as do the boosted and
 linear columns. With it, the README check passes on all three platforms.
 
+## 2026-12-16 — Uplift forest added, on the ED criterion
+
+`uplift/trees.py` adds an uplift tree and an uplift random forest, written
+from their definitions like the meta-learners. A split is chosen to
+maximise the Euclidean distance between treated and control conversion
+rates (Rzepakowski and Jaroszewicz 2012), with causalml's shrinkage,
+normalisation and minimum-size rules term for term. Euclidean distance was
+chosen over KL divergence and DDP: it is bounded and symmetric, so a leaf
+with a conversion rate near zero cannot dominate the gain as it can under
+KL, and unlike DDP it weighs each side of a split by how many customers it
+holds. Defaults are causalml's, except 100 trees rather than 10, so that
+the forest's average is not itself noisy.
+
+Splits are searched over at most 255 quantile bins per feature, as
+scikit-learn's histogram boosting does, rather than between every pair of
+distinct values. On features with fewer distinct values the thresholds are
+the same, and `tests/test_reference.py` requires a tree on such data to
+match causalml's to 1e-12 at depths 1, 3 and 5. On continuous synthetic
+data the forest must rank the true effect at least as well as causalml's,
+give or take 0.05; it does, and fits about three times faster.
+
+Only the forest is benchmarked. A single tree of depth 3 is a coarse
+ranking whose value is that it can be read, which a benchmark of rankings
+does not use, and it would add six comparisons per scenario to the Holm
+family. `UpliftTree` is a full learner, so
+adding it later as a diagnostic is one entry in `DIAGNOSTICS`.
+
+## 2026-12-16 — Uplift forest left out of synthetic power and the base-model check
+
+At the synthetic power sizes one forest fit takes 0.6, 1.0, 2.5, 9.0 and
+43 seconds; at 100 fits per size that adds about an hour and a half to a
+run that already takes most of one. The forest is fitted on Hillstrom's
+power subsamples, which are smaller, and its synthetic cells in the
+README's sample-size table are dashes. `scripts/run_power.py` names it in
+`LEFT_OUT`.
+
+It has no base model to swap, so `uplift/registry.py` separates
+`BASE_MODEL_LEARNERS` from `LEARNERS` and the base-model runs fit only the
+former. The base-model check compares boosting with the other two over
+the same learners: its boosting rows come from the main results without
+the forest, and its comparisons are Holm-corrected as a family of 50, as
+on the other base models, rather than read from the synthetic section's
+family of 75. Corrected p-values in that family are no larger, and the
+same nine comparisons survive.
+
+## 2026-12-16 — Holm family grows from 50 to 75 with the uplift forest
+
+Adding a learner adds five comparisons per scenario, and the family is
+still every comparison the README draws findings from. Every meta-learner
+p-value below 1 rose, none across 0.05: X over T on the baseline moved from 0.06
+to 0.089, and the uplift learners' leads over the response model still
+survive in 9 of 12 cases, now 11 of 15 with the forest. The forest
+survives over the T-learner on the baseline (0.021) and on unbalanced arms
+(0.015), and over the X-learner on unbalanced arms (0.003); over the
+DR-learner on unbalanced arms it misses at 0.053. No meta-learner number
+changed: their rows are identical to the previous run.
+
+On Hillstrom the forest has the highest mean Qini area (50.5) and mean
+profit (104.1), and leads the S- and X-learners on 12 and 11 of 20
+splits. The README's "at least twice the incremental visits" no longer
+held (294.8 against 148.4) and now reads "nearly twice"; it is not
+machine-checked, which is how it would have gone stale.
+
 ## Open
 
-- Uplift trees not implemented. Deliberate scope cut for the first version.
 - Tick Size Pilot (randomised US equity tick-size experiment, 2016-2018) as a
   second real dataset. Assignment data is a single free file from FINRA;
   outcome data is the open question, and delisted tickers are the risk.

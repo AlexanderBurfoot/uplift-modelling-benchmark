@@ -39,6 +39,7 @@ from scripts.run_hillstrom import (  # noqa: E402
     summarise,
 )
 from uplift.data import feature_columns, load_hillstrom  # noqa: E402
+from uplift.registry import BASE_MODEL_FITTED  # noqa: E402
 
 
 def run_base_model(
@@ -49,7 +50,7 @@ def run_base_model(
     columns = feature_columns(frame)
     rows: list[dict] = []
     for seed in seeds:
-        rows.extend(evaluate(frame, columns, seed, build))
+        rows.extend(evaluate(frame, columns, seed, build, BASE_MODEL_FITTED))
         print(f"  {name} split seed={seed} done", flush=True)
     return pd.DataFrame(rows).assign(**{BASE_MODEL: name})
 

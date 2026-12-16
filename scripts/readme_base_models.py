@@ -29,9 +29,9 @@ from scripts.readme_common import (
 )
 from scripts.readme_synthetic import (
     COMPARISON_SCENARIOS,
-    RATIO_COLUMNS,
     leads_every_comparison,
 )
+from scripts.readme_synthetic import RATIO_COLUMNS as SYNTHETIC_COLUMNS
 from scripts.readme_synthetic import load as load_synthetic
 from scripts.run_base_models import (
     BASE_MODEL,
@@ -41,10 +41,15 @@ from scripts.run_base_models import (
 )
 from scripts.run_synthetic import SCENARIOS, SEEDS, SIGNIFICANCE, summarise
 from uplift.learners import ControlResponseModel, ResponseModel
+from uplift.registry import BASE_MODEL_LEARNERS, LEARNERS
 
 HEADING = "## Does the base model matter?"
 RATIO_TABLE = "Base model"
 SURVIVAL_TABLE = "Boosting"
+# The uplift forest has no base model to swap, so this section compares
+# only the learners every base model runs (docs/DECISIONS.md, 2026-12-16).
+NOT_REBUILT = set(LEARNERS) - set(BASE_MODEL_LEARNERS)
+RATIO_COLUMNS = [name for name in SYNTHETIC_COLUMNS if name not in NOT_REBUILT]
 BOOSTING = "boosting"
 # README label -> base model key, in the survival table's column order.
 BASE_LABELS = {"Boosting": BOOSTING, "Linear": "linear", "Forest": "forest"}
@@ -78,11 +83,13 @@ def load(results_dir: Path) -> tuple[pd.DataFrame, pd.DataFrame] | str:
     if not frames_match(compare_within(added), stored):
         return f"{FILES[1]} is stale; rerun scripts/run_base_models.py"
 
-    main_results, main_comparisons, _ = synthetic
-    results = pd.concat([main_results.assign(**{BASE_MODEL: BOOSTING}), added])
-    comparisons = pd.concat(
-        [pd.concat({BOOSTING: main_comparisons}, names=[BASE_MODEL]), stored]
-    )
+    # Boosting is held to the same family as the other base models: the
+    # learners they all run, corrected together, without the uplift forest.
+    main_results, _, _ = synthetic
+    boosting = main_results[~main_results["learner"].isin(NOT_REBUILT)]
+    boosting = boosting.assign(**{BASE_MODEL: BOOSTING})
+    results = pd.concat([boosting, added])
+    comparisons = pd.concat([compare_within(boosting), stored])
     return results, comparisons
 
 
@@ -230,7 +237,7 @@ def s_learner_claims(
     return [
         (r"a paired gap to it of at most (\d\.\d+) in any scenario", [gap.abs().max()]),
         (
-            r"lowest of the four uplift learners in (\d+) of the (\d+) scenarios on "
+            r"lowest of the four meta-learners in (\d+) of the (\d+) scenarios on "
             r"boosting, (\d+) on linear models and (\d+) on forests",
             [lowest[BOOSTING], len(SCENARIOS), lowest["linear"], lowest["forest"]],
         ),

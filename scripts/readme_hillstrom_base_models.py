@@ -16,6 +16,7 @@ import pandas as pd
 from scripts.readme_common import Claim, compare_cell, unless
 from scripts.run_base_models import BASE_MODEL
 from scripts.run_hillstrom import UNRANKED
+from uplift.trees import UpliftForest
 
 TABLE = "Mean Qini, boosting"
 BOOSTING = "boosting"
@@ -106,6 +107,7 @@ def claims(splits: dict[str, pd.DataFrame]) -> list[Claim]:
     means = {base: s["qini_auc"][UPLIFT].mean() for base, s in splits.items()}
     linear_top = means["linear"][["t-learner", "x-learner", "dr-learner"]]
     others = pd.concat([means[BOOSTING], means["forest"], means["linear"][["s-learner"]]])
+    uplift_forest = splits[BOOSTING]["qini_auc"][UpliftForest.name].mean()
     return [
         (r"run on the (\d+) Hillstrom splits", [count]),
         (r"each mean differs by up to (0\.\d) from these", [PLATFORM_TOLERANCE]),
@@ -128,11 +130,16 @@ def claims(splits: dict[str, pd.DataFrame]) -> list[Claim]:
         ),
         (r"on none of the (\d+) base models", [unless(profit_differs, len(splits))]),
         (
-            r"mean Qini areas of (\d+\.\d) to (\d+\.\d), against at most (\d+\.\d)",
+            r"mean Qini areas of (\d+\.\d) to (\d+\.\d), against at most (\d+\.\d) "
+            r"for any other learner in this table, and (\d+\.\d) for the uplift forest",
             [
-                unless(linear_top.min() > others.max(), linear_top.min()),
+                unless(
+                    linear_top.min() > max(others.max(), uplift_forest),
+                    linear_top.min(),
+                ),
                 linear_top.max(),
                 others.max(),
+                uplift_forest,
             ],
         ),
     ]

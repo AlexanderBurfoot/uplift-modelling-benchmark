@@ -21,6 +21,7 @@ from scripts.readme_common import (
     prose_of,
     section,
     tables,
+    unless,
 )
 from scripts.run_hillstrom import (
     COST_PER_CONTACT,
@@ -31,7 +32,9 @@ from scripts.run_hillstrom import (
     leak_difference,
     summarise,
 )
-from uplift.learners import DIAGNOSTICS, ControlResponseModel
+from uplift.learners import ControlResponseModel
+from uplift.registry import DIAGNOSTICS
+from uplift.trees import UpliftForest
 
 HEADING = "## Results on Hillstrom"
 TABLE = "Targets"
@@ -41,9 +44,10 @@ ROWS = {
     "T-learner": "t-learner",
     "X-learner": "x-learner",
     "DR-learner": "dr-learner",
+    "Uplift forest": UpliftForest.name,
     "Target everyone": UNRANKED,
 }
-UPLIFT_LEARNERS = ("s-learner", "t-learner", "x-learner", "dr-learner")
+UPLIFT_LEARNERS = ("s-learner", "t-learner", "x-learner", "dr-learner", UpliftForest.name)
 CONTROL_ONLY = ControlResponseModel.name
 FILES = ["hillstrom_results.csv", "hillstrom_stability.csv", "hillstrom_ate.csv"]
 
@@ -144,6 +148,33 @@ def ordering_claims(by_split: pd.DataFrame, splits: int) -> list[Claim]:
     ]
 
 
+def forest_claims(by_split: pd.DataFrame, profit: pd.DataFrame) -> list[Claim]:
+    """The uplift forest's lead on means, against how often it leads a split."""
+    forest = UpliftForest.name
+    uplift = list(UPLIFT_LEARNERS)
+    leads_means = (
+        by_split[uplift].mean().idxmax() == forest
+        and profit[uplift].mean().idxmax() == forest
+    )
+    best_profit = int((profit[uplift].idxmax(axis=1) == forest).sum())
+    return [
+        (
+            r"highest mean Qini area, (\d+\.\d), but is ahead of the S-learner on "
+            r"only (\d+) of the splits and of the X-learner on (\d+)",
+            [
+                by_split[forest].mean(),
+                splits_ahead(by_split, forest, "s-learner"),
+                splits_ahead(by_split, forest, "x-learner"),
+            ],
+        ),
+        (
+            r"highest mean of both, but the highest profit of the five on only "
+            r"(\d+) of the (\d+) splits",
+            [unless(leads_means, best_profit), len(profit)],
+        ),
+    ]
+
+
 def prose_claims(
     results: pd.DataFrame, stability: pd.DataFrame, ate: pd.Series, by_split: pd.DataFrame
 ) -> list[Claim]:
@@ -175,6 +206,7 @@ def prose_claims(
         (r"repeated over (\d+) train/test splits", [splits]),
         (r"top (\d+)%", [TARGET_FRACTION * PERCENT]),
         *ordering_claims(by_split, splits),
+        *forest_claims(by_split, profit),
         (r"above zero on all (\d+) splits", [response_positive]),
         *diagnostic_claims(results, stability, by_split),
         (r"\$(\d\.\d\d) per email", [COST_PER_CONTACT]),

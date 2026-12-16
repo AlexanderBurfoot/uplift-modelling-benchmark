@@ -158,7 +158,7 @@ def test_a_learner_leads_only_if_every_corrected_comparison_favours_it():
 
 
 def test_a_changed_holm_p_cell_is_caught(readme):
-    altered = readme.replace("| 14 of 20 | 0.06 |", "| 14 of 20 | 0.30 |")
+    altered = readme.replace("| 14 of 20 | 0.089 |", "| 14 of 20 | 0.30 |")
     assert altered != readme
     failures, _ = check_synthetic(altered)
     assert any("x-learner minus t-learner" in failure for failure in failures)
@@ -170,6 +170,22 @@ def test_a_changed_comparison_cell_is_caught(readme):
     )
     assert altered != readme
     assert check_synthetic(altered)[0]
+
+
+def test_a_wrong_count_of_uplift_forest_gaps_surviving_is_caught(readme):
+    altered = readme.replace("3 of its 12 gaps", "4 of its 12 gaps")
+    assert altered != readme
+    failures, _ = check_synthetic(altered)
+    assert any("gaps to a meta-learner" in failure for failure in failures)
+
+
+def test_a_changed_uplift_forest_split_count_on_hillstrom_is_caught(readme):
+    altered = readme.replace(
+        "S-learner on only 12 of the splits", "S-learner on only 14 of the splits"
+    )
+    assert altered != readme
+    failures, _ = check_hillstrom(altered)
+    assert any("README says 14, results give 12" in failure for failure in failures)
 
 
 def test_a_stale_comparisons_file_is_caught(readme, tmp_path):

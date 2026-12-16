@@ -19,11 +19,11 @@ from scripts.run_base_models import (
 )
 from scripts.run_synthetic import POPULATION, RESULTS, SCENARIOS, SEEDS, evaluate
 from uplift.learners import (
-    LEARNERS,
     XLearner,
     _default_classifier,
     _default_regressor,
 )
+from uplift.registry import BASE_MODEL_FITTED, BASE_MODEL_LEARNERS, LEARNERS
 
 COMMITTED = RESULTS / "base_model_results.csv"
 OFF_THE_LOCK = reproduction_blockers()
@@ -33,7 +33,11 @@ BLOCKERS = {
     "forest": reproduction_blockers(RESULTS / "base_model_environment.csv"),
 }
 PREDICTION_REPEATS = 20
-COMPARISONS_PER_FAMILY = len(SCENARIOS) * len(LEARNERS) * (len(LEARNERS) - 1) // 2
+# Learners in the main run that have no base models to rebuild on.
+NOT_REBUILT = set(LEARNERS) - set(BASE_MODEL_LEARNERS)
+COMPARISONS_PER_FAMILY = (
+    len(SCENARIOS) * len(BASE_MODEL_LEARNERS) * (len(BASE_MODEL_LEARNERS) - 1) // 2
+)
 
 
 def default_models():
@@ -49,9 +53,11 @@ def test_building_from_the_default_base_models_reproduces_the_main_run():
     # Shows the rerun differs from the main benchmark only in the base model.
     scenario, seed = "unbalanced_arms", SEEDS[0]
     build = builder(default_models)
-    rows = evaluate(scenario, SCENARIOS[scenario], POPULATION, seed, build)
+    rows = evaluate(
+        scenario, SCENARIOS[scenario], POPULATION, seed, build, BASE_MODEL_FITTED
+    )
     committed = pd.read_csv(RESULTS / "synthetic_results.csv").query(
-        "scenario == @scenario and seed == @seed"
+        "scenario == @scenario and seed == @seed and learner not in @NOT_REBUILT"
     )
     pd.testing.assert_frame_equal(
         pd.DataFrame(rows), committed.reset_index(drop=True), rtol=1e-12
@@ -77,7 +83,7 @@ def fake_results() -> pd.DataFrame:
         for base in BASE_MODELS
         for scenario in SCENARIOS
         for seed in range(5)
-        for learner in LEARNERS
+        for learner in BASE_MODEL_LEARNERS
     ]
     return pd.DataFrame(rows)
 
@@ -99,7 +105,7 @@ def test_committed_results_cover_every_base_model_scenario_seed_and_learner():
     assert set(results["scenario"]) == set(SCENARIOS)
     assert set(results["seed"]) == set(SEEDS)
     assert (counts == counts.iloc[0]).all()
-    assert set(LEARNERS) <= set(results["learner"])
+    assert set(BASE_MODEL_LEARNERS) <= set(results["learner"])
 
 
 FOREST_UNBALANCED = "| Unbalanced arms | Forest | 0.06 | 0.43 | 0.47 | **0.70** | 0.47 |"
@@ -161,7 +167,11 @@ def test_a_committed_seed_reproduces(name):
     # fitting leaves the numbers unchanged.
     scenario, seed = "baseline", SEEDS[1]
     build = builder(BASE_MODELS[name])
-    rows = pd.DataFrame(evaluate(scenario, SCENARIOS[scenario], POPULATION, seed, build))
+    rows = pd.DataFrame(
+        evaluate(
+            scenario, SCENARIOS[scenario], POPULATION, seed, build, BASE_MODEL_FITTED
+        )
+    )
     committed = pd.read_csv(COMMITTED).query(
         f"{BASE_MODEL} == @name and scenario == @scenario and seed == @seed"
     )

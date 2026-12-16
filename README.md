@@ -22,7 +22,9 @@ learner ranks best" into "which learner fails, when, and why".
 | Module | Contents |
 |---|---|
 | `uplift/dgp.py` | Synthetic randomised experiment with known individual effects |
-| `uplift/learners.py` | S-, T-, X- and doubly robust (DR) learners, plus a response model as the comparison |
+| `uplift/learners.py` | S-, T-, X- and doubly robust (DR) meta-learners, plus a response model as the comparison |
+| `uplift/trees.py` | Uplift tree and uplift forest, split on the gap between treated and control conversion rates |
+| `uplift/registry.py` | Which learners each run fits |
 | `uplift/metrics.py` | Qini curve and area; PEHE and effect correlation as oracle metrics |
 | `uplift/data.py` | Hillstrom email experiment loader |
 
@@ -30,7 +32,8 @@ The learners are written from their definitions rather than imported, and
 `tests/test_reference.py` checks them against causalml's implementations:
 the T- and X-learners agree with causalml's to the last digit, and the
 DR-learner's pseudo-outcome reproduces causalml's predictions exactly when
-placed in causalml's fold layout. The
+placed in causalml's fold layout, and a single uplift tree grows the same
+splits and leaf values as causalml's on discrete features. The
 response model is not an uplift model at all: it predicts who converts, which
 is what gets built when nobody has thought about the difference, and showing
 where it misleads is the most useful single result below.
@@ -46,13 +49,13 @@ that beats every other learner in its row after the Holm correction
 explained below; at this sample size none does. A dash marks a ratio that
 does not exist, because the oracle has nothing to rank.
 
-| Scenario | Response | S-learner | T-learner | X-learner | DR-learner |
-|---|---|---|---|---|---|
-| Baseline (5pp effect, balanced arms) | 0.26 | 0.66 | 0.56 | 0.69 | 0.69 |
-| Constant effect for everyone | — | — | — | — | — |
-| Unbalanced arms (15% treated) | 0.02 | 0.60 | 0.42 | 0.43 | 0.46 |
-| 25% sleeping dogs | 0.04 | 0.31 | 0.19 | 0.24 | 0.26 |
-| Small effect (1pp) | 0.28 | 0.15 | 0.52 | 0.64 | 0.56 |
+| Scenario | Response | S-learner | T-learner | X-learner | DR-learner | Uplift forest |
+|---|---|---|---|---|---|---|
+| Baseline (5pp effect, balanced arms) | 0.26 | 0.66 | 0.56 | 0.69 | 0.69 | 0.76 |
+| Constant effect for everyone | — | — | — | — | — | — |
+| Unbalanced arms (15% treated) | 0.02 | 0.60 | 0.42 | 0.43 | 0.46 | 0.64 |
+| 25% sleeping dogs | 0.04 | 0.31 | 0.19 | 0.24 | 0.26 | 0.31 |
+| Small effect (1pp) | 0.28 | 0.15 | 0.52 | 0.64 | 0.56 | 0.69 |
 
 The ratios say how good each ranking is, not whether two learners differ.
 For that, the table below takes the difference in raw Qini area between two
@@ -63,41 +66,54 @@ scenarios where anything is measurable; the other two are nulls, explained
 below.
 
 Each difference also gets a paired t-test, and its p-value is
-Holm-corrected across all 50 learner-against-learner comparisons in the 5
+Holm-corrected across all 75 learner-against-learner comparisons in the 5
 scenarios together, because the findings below are picked from all of them
-at once. Uncorrected, about 2.5 of the 50 would fall below 5% by chance.
-The last column is the corrected p-value, and a difference is claimed only
+at once. Uncorrected, on average 3.75 of the 75 would fall below 5% by
+chance. The last column is the corrected p-value, and a difference is claimed only
 where it is below 0.05.
 
 | Scenario | Comparison | Mean difference | Interval | Seeds ahead | Holm p |
 |---|---|---|---|---|---|
 | Baseline | T − S | −4.2 | ±4.8 | 7 of 20 | 1.00 |
 | Baseline | X − S | 1.4 | ±3.7 | 12 of 20 | 1.00 |
-| Baseline | X − T | 5.6 | ±3.2 | 14 of 20 | 0.06 |
+| Baseline | X − T | 5.6 | ±3.2 | 14 of 20 | 0.089 |
 | Baseline | DR − S | 1.2 | ±3.4 | 11 of 20 | 1.00 |
-| Baseline | DR − T | 5.4 | ±4.2 | 13 of 20 | 0.52 |
+| Baseline | DR − T | 5.4 | ±4.2 | 13 of 20 | 0.73 |
 | Baseline | DR − X | −0.2 | ±3.1 | 10 of 20 | 1.00 |
-| Unbalanced arms | T − S | −2.3 | ±1.9 | 6 of 20 | 0.72 |
-| Unbalanced arms | X − S | −2.2 | ±1.6 | 5 of 20 | 0.39 |
+| Baseline | Uplift forest − S | 4.0 | ±4.2 | 15 of 20 | 1.00 |
+| Baseline | Uplift forest − T | 8.3 | ±4.0 | 16 of 20 | 0.021 |
+| Baseline | Uplift forest − X | 2.6 | ±2.8 | 14 of 20 | 1.00 |
+| Baseline | Uplift forest − DR | 2.9 | ±2.0 | 16 of 20 | 0.41 |
+| Unbalanced arms | T − S | −2.3 | ±1.9 | 6 of 20 | 1.00 |
+| Unbalanced arms | X − S | −2.2 | ±1.6 | 5 of 20 | 0.55 |
 | Unbalanced arms | X − T | 0.1 | ±1.4 | 11 of 20 | 1.00 |
 | Unbalanced arms | DR − S | −1.8 | ±1.7 | 6 of 20 | 1.00 |
 | Unbalanced arms | DR − T | 0.5 | ±1.6 | 11 of 20 | 1.00 |
 | Unbalanced arms | DR − X | 0.4 | ±1.8 | 11 of 20 | 1.00 |
-| Sleeping dogs | T − S | −6.0 | ±4.3 | 6 of 20 | 0.34 |
+| Unbalanced arms | Uplift forest − S | 0.4 | ±1.2 | 12 of 20 | 1.00 |
+| Unbalanced arms | Uplift forest − T | 2.7 | ±1.2 | 16 of 20 | 0.015 |
+| Unbalanced arms | Uplift forest − X | 2.6 | ±1.0 | 18 of 20 | 0.003 |
+| Unbalanced arms | Uplift forest − DR | 2.2 | ±1.2 | 18 of 20 | 0.053 |
+| Sleeping dogs | T − S | −6.0 | ±4.3 | 6 of 20 | 0.48 |
 | Sleeping dogs | X − S | −3.7 | ±4.6 | 6 of 20 | 1.00 |
 | Sleeping dogs | X − T | 2.3 | ±2.6 | 14 of 20 | 1.00 |
 | Sleeping dogs | DR − S | −2.6 | ±6.4 | 7 of 20 | 1.00 |
 | Sleeping dogs | DR − T | 3.4 | ±4.6 | 12 of 20 | 1.00 |
 | Sleeping dogs | DR − X | 1.1 | ±3.6 | 12 of 20 | 1.00 |
+| Sleeping dogs | Uplift forest − S | −0.1 | ±4.2 | 8 of 20 | 1.00 |
+| Sleeping dogs | Uplift forest − T | 5.9 | ±3.6 | 16 of 20 | 0.15 |
+| Sleeping dogs | Uplift forest − X | 3.6 | ±2.8 | 13 of 20 | 0.71 |
+| Sleeping dogs | Uplift forest − DR | 2.5 | ±4.0 | 13 of 20 | 1.00 |
 
 Reading these honestly:
 
 **The uplift learners beat the response model, but not because the
 response model scores zero.** In the three measurable scenarios each uplift
 learner captures more incremental conversions than the response model on
-average, and 9 of those 12 differences survive the Holm correction; the
-T-, X- and DR-learners' leads with sleeping dogs are the three that do not. The response model's ratio is
-still positive, which needs explaining, because the features that drive
+average, and 11 of those 15 differences survive the Holm correction; the
+leads of the T-, X- and DR-learners and the uplift forest with sleeping
+dogs are the four that do not. The response model's ratio is still
+positive, which needs explaining, because the features that drive
 conversion and the features that drive the effect are disjoint by
 construction. The cause is how it is fitted: it learns from everyone's
 outcomes and ignores treatment, so the treated customers' outcomes leak
@@ -120,25 +136,43 @@ largest on the baseline, where half are treated, and smallest when only
 purely on likelihood to convert captures nothing here; what the response
 model gets, it gets through the leak.
 
+**The uplift forest has the highest ratios, but is told apart only from
+the T- and X-learners.** The other four uplift learners are meta-learners: they
+assemble an effect estimate from ordinary prediction models. The uplift
+forest grows trees whose splits separate the treated and control
+conversion rates directly, using the Euclidean-distance criterion of
+Rzepakowski and Jaroszewicz as causalml implements it. It has the highest
+ratio in 3 of the 4 rows that have one, and is level with the S-learner
+with sleeping dogs. 3 of its 12 gaps to a meta-learner survive the
+correction, all in its favour: over the T-learner on the baseline and on
+unbalanced arms, and over the X-learner on unbalanced arms. Its lead over
+the DR-learner on unbalanced arms falls just short, and it is never told
+apart from the S-learner. It also has the lowest PEHE of the five uplift
+learners in 4 of the 5 scenarios; the S-learner's is lower with a small
+effect.
+
 **The X-learner does not lead where theory says it should.** It is designed
 for unbalanced arms, and there it trails the S-learner on average, though
 that gap does not survive the Holm correction. On the baseline it leads the
-T-learner on 14 of 20 seeds, but no gap between two uplift learners
-survives the correction in any scenario, that one included. Three seeds had put it ahead on the
-baseline; 20 seeds do not support that, which is the case for
-running them. On random forests instead of boosting it does lead on
-unbalanced arms, which the base-model section below covers.
+T-learner on 14 of 20 seeds, but none of the 18 gaps between two of the
+four meta-learners survives the correction in the three measurable
+scenarios, that one included. Three seeds had put it ahead on the
+baseline; 20 seeds do not support that, which is the case for running
+them. On random forests instead of boosting it does lead on unbalanced
+arms, which the base-model section below covers.
 
 **The S-learner is not the weak baseline it is usually described as.** It
-has the lowest PEHE of the four uplift learners in every scenario but the
+has the lowest PEHE of the four meta-learners in every scenario but the
 constant-effect one, where the DR-learner's is slightly lower, and the
 highest mean Qini area of the four on unbalanced arms and with sleeping
-dogs, though none of those leads survives the Holm correction. Its reputation
-comes from linear models, on which it ranks customers as the response model
-does; with gradient boosting over a 5-percentage-point effect, that failure
-mode does not appear. Its strength here belongs to gradient boosting,
-though, as the base-model section below shows: on the two other base
-models tried, it is not the S-learner that does well.
+dogs, though none of those leads survives the Holm correction. Its
+reputation comes from linear models, on which it ranks customers as the
+response model does; with gradient boosting over a 5-percentage-point
+effect, that failure mode does not appear. Its strength here belongs to
+gradient boosting, though, as the base-model section below shows: on the
+two other base models tried, it is not the S-learner that does well. Only
+the uplift forest, which uses no base model, does better on PEHE outside
+the small-effect scenario, and on mean Qini area with unbalanced arms.
 
 **The DR-learner does not rescue the unbalanced case either.** It corrects
 its outcome models with each observed outcome, weighted by 1/(e(1−e)),
@@ -155,8 +189,8 @@ experiment the denominator is no larger than the noise and every ratio in
 that row is division by noise. The 20 seeds together amount to 400,000
 individuals, which is why the pooled ratios look tidier than any single
 experiment could; they do not show that a 20,000-person experiment can
-measure this effect. One of its ten paired intervals between learners
-excludes zero on its own, and it does not survive the Holm correction. The
+measure this effect. 2 of its 15 paired intervals between learners exclude
+zero on their own, and neither survives the Holm correction. The
 sample-size section below says how large an experiment this effect needs.
 
 **The constant-effect row is a null by construction.** When everyone's
@@ -164,7 +198,7 @@ effect is the same there is nothing to rank: every ordering captures the
 same gain, so the oracle's Qini area is zero in expectation and what is
 observed is noise. It averages 0.2 with a standard deviation of 6.4. A
 ratio against that would measure the noise, so the table shows none. The
-raw areas say the same: all 10 of this scenario's paired intervals between
+raw areas say the same: all 15 of this scenario's paired intervals between
 learners span zero.
 
 Full per-seed numbers are in `results/synthetic_results.csv`, the paired
@@ -175,7 +209,7 @@ the control-only gap for every scenario in `results/synthetic_leak.csv`.
 
 **At the illustrative costs used here, targeting everyone maximises
 incremental visits but minimises profit, and it does so on all 20 splits.**
-Mailing every customer produces on average at least twice the incremental
+Mailing every customer produces on average nearly twice the incremental
 visits of any model's top 30%, and loses money doing it, because most of those emails go
 to people whose behaviour they do not change.
 
@@ -203,22 +237,26 @@ so the magnitudes are not comparable with that table, only the signs.
 | T-learner | Top 30% | 36.1 to 61.3 | 20 of 20 | 146.3 | 100.0 | 35.2 to 153.4 |
 | X-learner | Top 30% | 40.3 to 62.9 | 20 of 20 | 143.9 | 94.2 | 49.1 to 155.1 |
 | DR-learner | Top 30% | 24.6 to 63.3 | 20 of 20 | 142.8 | 92.0 | 41.7 to 160.4 |
+| Uplift forest | Top 30% | 36.7 to 65.6 | 20 of 20 | 148.4 | 104.1 | 45.6 to 155.2 |
 | Target everyone | Everyone | — | — | 294.8 | −52.6 | −149.8 to 32.9 |
 
 Targeting everyone has no Qini area because it ranks nobody, and Qini
 measures a ranking. "Beats response" counts the splits on which a learner's
 Qini area exceeds the response model's on the same test customers.
 
-**All four uplift learners beat the response model on every split, and
+**All five uplift learners beat the response model on every split, and
 the ordering among them is unresolved at this sample size.** Their Qini
 ranges overlap almost entirely. Paired on the same test customers, the
 X-learner is ahead of the S-learner on 10 of the 20 splits, ahead of the
 T-learner on 14, and the S-learner is ahead of the T-learner on 15. The
 DR-learner is ahead of the S-learner on only 4 and of the X-learner on
-only 3. Those counts lean, but the splits reuse the same customers, so they
-are not independent results and a lean is not evidence that one learner is
-better. All of this is on gradient-boosted trees; the base-model section
-below shows which of it survives other base models.
+only 3. The uplift forest has the highest mean Qini area, 50.5, but is
+ahead of the S-learner on only 12 of the splits and of the X-learner on 11.
+Those counts lean, but the splits reuse the same customers, so they are not
+independent results and a lean is not evidence that one learner is better.
+The four meta-learners here are all built on gradient-boosted trees; the
+base-model section below shows which of their results survive other base
+models.
 
 **The response model's Qini area is positive here, and the leak accounts
 for it.** It is above zero on all 20 splits. As on synthetic data, the
@@ -233,11 +271,13 @@ other possible explanation, that the customers likeliest to visit anyway
 are also those an email moves, finds no support here. The response model
 still captures the fewest incremental visits of any ranking in the table.
 
-**Profit ranks the learners differently from Qini.** The T-learner has the
-highest mean profit of the four while trailing the S-learner on Qini in
-most splits. Profit reads the curve at one depth, the top 30%, while Qini
+**Profit and Qini do not rank the learners the same way.** The uplift
+forest has the highest mean of both, but the highest profit of the five on
+only 6 of the 20 splits. Among the four meta-learners, the T-learner has
+the highest mean profit while trailing the S-learner on Qini in most
+splits. Profit reads the curve at one depth, the top 30%, while Qini
 integrates over every depth, so a learner can be best at one cut-off and
-worse across the rest. The profit gaps between the four learners are well
+worse across the rest. The profit gaps between the five learners are well
 inside their split-to-split ranges, so profit does not settle the ordering
 either.
 
@@ -263,17 +303,21 @@ and the A/B result in `results/hillstrom_ate.csv`.
 
 ## Does the base model matter?
 
-Every learner above is built on the same base model: gradient-boosted trees
-with untuned settings. An ordering found that way could belong to the base
+Every meta-learner above is built on the same base model: gradient-boosted
+trees with untuned settings. An ordering found that way could belong to the base
 model rather than to the learners, so the same 5 scenarios and 20 seeds
 were rerun on two others, with everything else unchanged. **Linear** is
 logistic regression for outcomes and ridge regression for effects, which
 cannot represent the interaction term in the true effect. **Forest** is
 random forests of 200 trees with at least 50 customers in each leaf, a
-different flexible model family. Each base model's 50 comparisons are
-Holm-corrected as a family of their own, so its corrected p-values read
-like those in the synthetic section, and bold marks the same thing: a
-learner that beats every other learner in its row after the correction.
+different flexible model family. The uplift forest grows its own trees and
+has no base model to swap, so it is left out of this section, boosting
+included. Each base model's 50 comparisons are Holm-corrected as a family
+of their own, so its corrected p-values read like those in the synthetic
+section. Boosting's are no larger here than there, where the uplift
+forest's comparisons join the family, and the same ones survive. Bold
+marks the same thing: a learner that beats every other learner in its row
+after the correction.
 
 | Scenario | Base model | Response | S-learner | T-learner | X-learner | DR-learner |
 |---|---|---|---|---|---|---|
@@ -313,7 +357,7 @@ not survive a change of base model.
   most for whoever is already most likely to convert, so its estimates
   rank customers as the response model does. That is the failure behind
   the S-learner's reputation. On forests it is mid-pack. Its lowest PEHE is
-  a boosting result too: it has the lowest of the four uplift learners in
+  a boosting result too: it has the lowest of the four meta-learners in
   4 of the 5 scenarios on boosting, 1 on linear models and 2 on forests.
 - *The X-learner on unbalanced arms.* On forests it does what theory
   predicts, with a ratio of 0.70 against at most 0.47 for any other
@@ -351,8 +395,9 @@ on the Intel-compatible processors of GitHub's Linux and Windows runners,
 each mean differs by up to 0.1 from these, so the README check allows that
 much in this column (see Running it).
 
-The Hillstrom section's headline, that all four uplift learners beat the
-response model on every split, holds only on boosting. On linear models
+The Hillstrom section's headline, that every uplift learner beats the
+response model on every split, holds for the meta-learners only on
+boosting. On linear models
 the S-learner collapses here as it does on synthetic data, ahead of the
 response model on only 6 of the 20 splits, and on forests the DR-learner
 is ahead on 16, and it trails the S- and X-learners on all 20 splits and
@@ -366,7 +411,7 @@ the highest mean Qini area also have the highest mean profit.
 
 Linear effect models do well here too: the linear T-, X- and DR-learners
 have mean Qini areas of 52.3 to 54.1, against at most 49.6 for any other
-learner on any base model. The generator cannot explain that, though with
+learner in this table, and 50.5 for the uplift forest. The generator cannot explain that, though with
 splits that share customers it is a lean, not a result.
 
 **What to take from it.** Which uplift learner ranks best is a property of
@@ -396,6 +441,9 @@ per-experiment standard deviations from zero. Qini areas are taken per
 
 The table gives the smallest size from which each gap is detectable at
 every larger size run. "Not by" means it is not detectable at the largest.
+The uplift forest is run on Hillstrom only: fitting it at every synthetic
+size would add about an hour and a half to a run that already takes most
+of one, so its synthetic cells are dashes.
 
 | Gap | Baseline (5pp) | Small effect (1pp) | Hillstrom |
 |---|---|---|---|
@@ -405,16 +453,22 @@ every larger size run. "Not by" means it is not detectable at the largest.
 | T-learner beats random | 80,000 | 1,280,000 | 42,693 |
 | X-learner beats random | 20,000 | 320,000 | 42,693 |
 | DR-learner beats random | 20,000 | 320,000 | 42,693 |
+| Uplift forest beats random | — | — | 20,000 |
 | S-learner beats the response model | 80,000 | 1,280,000 | 42,693 |
 | T-learner beats the response model | 80,000 | not by 1,280,000 | 42,693 |
 | X-learner beats the response model | 80,000 | 1,280,000 | 42,693 |
 | DR-learner beats the response model | 80,000 | 1,280,000 | 42,693 |
+| Uplift forest beats the response model | — | — | 42,693 |
 | S-learner against T-learner | not by 1,280,000 | not by 1,280,000 | not by 42,693 |
 | S-learner against X-learner | 1,280,000 | not by 1,280,000 | not by 42,693 |
 | T-learner against X-learner | 320,000 | 1,280,000 | not by 42,693 |
 | S-learner against DR-learner | 1,280,000 | not by 1,280,000 | not by 42,693 |
 | T-learner against DR-learner | 320,000 | not by 1,280,000 | not by 42,693 |
 | X-learner against DR-learner | not by 1,280,000 | not by 1,280,000 | not by 42,693 |
+| S-learner against the uplift forest | — | — | not by 42,693 |
+| T-learner against the uplift forest | — | — | not by 42,693 |
+| X-learner against the uplift forest | — | — | not by 42,693 |
+| DR-learner against the uplift forest | — | — | not by 42,693 |
 
 **A 1pp effect needs roughly 25 times the sample of a 5pp one.** Detection
 depends on the effect against noise that shrinks as one over the square
@@ -432,8 +486,8 @@ T-learner by 1.2 per 1,000 test customers at 80,000 and by 0.4 at
 between learners, and the table reports only sizes actually run.
 
 **On Hillstrom no learner beats random at 10,000 customers, and no two
-learners are told apart at any size.** At 20,000 only the S-learner does;
-at the full 42,693 every uplift learner does, but that verdict is
+learners are told apart at any size.** At 20,000 only the S-learner and
+the uplift forest do; at the full 42,693 every uplift learner does, but that verdict is
 optimistic. The draws share customers, about half of them at 20,000, and
 at the full size they are the same customers split differently, so their
 spread understates how much two separate experiments would differ. At
@@ -454,7 +508,7 @@ so the declared floor is tested rather than assumed.
 ```bash
 python3 -m venv .venv && source .venv/bin/activate
 pip install -e ".[dev]"
-pytest                          # 305 tests, 1 skipped
+pytest                          # 327 tests, 1 skipped
 ```
 
 The editable install matters: the tests import `uplift`, and bare `pytest`
@@ -475,8 +529,8 @@ python scripts/run_base_models.py           # the base-model section, synthetic
 python scripts/run_hillstrom_base_models.py # the base-model section, Hillstrom
 ```
 
-The synthetic power run fits every learner on populations of up to
-1,280,000 and takes the best part of an hour. The two base-model runs
+The synthetic power run fits every learner but the uplift forest on
+populations of up to 1,280,000 and takes the best part of an hour. The two base-model runs
 take about ten minutes together, nearly all of it the random forests.
 
 The lock needs Python 3.12 or later, because its numpy and scipy do; it
@@ -503,7 +557,8 @@ every file outside the base-model check exactly on all three. Within it:
 
 The tests that refit a committed run therefore run only under the lock,
 and the forest ones only on the operating system and processor that
-produced them.
+produced them. The uplift forest was added after that regeneration, so
+whether its results move between processors has not yet been checked.
 
 The `regenerate results` workflow in `.github/workflows/regenerate.yml`
 reruns the check. Started by hand from the Actions tab, it reruns every
@@ -518,10 +573,10 @@ a half.
 
 Hillstrom downloads on first run to `data/raw` and is not committed.
 
-The skipped test file, `tests/test_reference.py`, checks the learners
-against causalml. causalml supports only Python 3.11 and 3.12 and breaks
-under scikit-learn 1.10, so it runs in its own environment on the lock;
-the commands are at the top of that file.
+The skipped test file, `tests/test_reference.py`, checks the meta-learners
+and the uplift tree and forest against causalml. causalml supports only
+Python 3.11 and 3.12 and breaks under scikit-learn 1.10, so it runs in its
+own environment on the lock; the commands are at the top of that file.
 
 ## Scope
 

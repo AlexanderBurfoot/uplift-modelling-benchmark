@@ -20,7 +20,7 @@ libraries match requirements-results.txt. Writes four files to results/:
 from __future__ import annotations
 
 import sys
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from itertools import combinations
 from pathlib import Path
 
@@ -38,12 +38,11 @@ from scripts.pinned_environment import (  # noqa: E402
 from uplift import metrics  # noqa: E402
 from uplift.dgp import DGPConfig, feature_columns, generate  # noqa: E402
 from uplift.learners import (  # noqa: E402
-    DIAGNOSTICS,
-    LEARNERS,
     BaseLearner,
     ControlResponseModel,
     ResponseModel,
 )
+from uplift.registry import FITTED, LEARNERS  # noqa: E402
 
 RESULTS = Path(__file__).resolve().parent.parent / "results"
 
@@ -78,8 +77,9 @@ def evaluate(
     n: int,
     seed: int,
     build: Callable[[type[BaseLearner]], BaseLearner] = with_default_models,
+    learners: Mapping[str, type[BaseLearner]] = FITTED,
 ) -> list[dict]:
-    """Fit every learner on one draw and score it against the true effects.
+    """Fit each of ``learners`` on one draw and score it against the true effects.
 
     ``build`` turns a learner class into an unfitted learner, which is how
     other base models are swapped in without a second copy of this loop.
@@ -92,7 +92,7 @@ def evaluate(
     X_train, X_test = train[columns].values, test[columns].values
 
     rows = []
-    for name, cls in {**LEARNERS, **DIAGNOSTICS}.items():
+    for name, cls in learners.items():
         model = build(cls).fit(X_train, train["treatment"], train["outcome"])
         predicted = model.predict_uplift(X_test)
         rows.append(

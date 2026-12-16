@@ -10,6 +10,7 @@ import pandas as pd
 import pytest
 
 from scripts.run_power import (
+    LEFT_OUT,
     POWER_SCENARIOS,
     REQUIRED_RATIO,
     RESULTS,
@@ -120,7 +121,10 @@ def test_committed_rows_at_20000_reproduce_the_main_synthetic_run():
     synthetic = pd.read_csv(RESULTS / "synthetic_results.csv")
     keys = ["scenario", "seed", "learner"]
     overlap = power[power["n"] == POPULATION].drop(columns="n").sort_values(keys)
-    expected = synthetic[synthetic["scenario"].isin(POWER_SCENARIOS)].sort_values(keys)
+    studied = synthetic["scenario"].isin(POWER_SCENARIOS) & ~synthetic["learner"].isin(
+        LEFT_OUT
+    )
+    expected = synthetic[studied].sort_values(keys)
     pd.testing.assert_frame_equal(
         overlap.reset_index(drop=True), expected[overlap.columns].reset_index(drop=True)
     )

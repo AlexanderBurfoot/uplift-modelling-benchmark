@@ -59,7 +59,8 @@ from scripts.run_synthetic import (  # noqa: E402
     evaluate,
     paired_interval,
 )
-from uplift.learners import LEARNERS  # noqa: E402
+from uplift.registry import FITTED, LEARNERS  # noqa: E402
+from uplift.trees import UpliftForest  # noqa: E402
 
 SIZES = (5_000, 20_000, 80_000, 320_000, 1_280_000)
 POWER_SCENARIOS = ("baseline", "small_effect")
@@ -69,6 +70,11 @@ POWER = 0.80
 # the gap is this many standard deviations from zero: 1.96 + 0.84.
 REQUIRED_RATIO = stats.norm.ppf(1 - SIGNIFICANCE / 2) + stats.norm.ppf(POWER)
 RANDOM = "random"
+# The uplift forest is left out: 100 fits at each size, up to 1.28 million,
+# would add about 93 minutes on the machine that produced the results and
+# hours on CI runners (docs/DECISIONS.md, 2026-12-16).
+LEFT_OUT = {UpliftForest.name}
+STUDIED = {name: cls for name, cls in FITTED.items() if name not in LEFT_OUT}
 
 
 def held_out_size(n: int) -> int:
@@ -87,7 +93,9 @@ def run_size(n: int, seeds: tuple[int, ...]) -> pd.DataFrame:
     for scenario in POWER_SCENARIOS:
         started = time.perf_counter()
         for seed in seeds:
-            rows.extend(evaluate(scenario, SCENARIOS[scenario], n, seed))
+            rows.extend(
+                evaluate(scenario, SCENARIOS[scenario], n, seed, learners=STUDIED)
+            )
         elapsed = time.perf_counter() - started
         print(f"  n={n:,} {scenario} done in {elapsed:.0f}s", flush=True)
     return pd.DataFrame(rows).assign(n=n)

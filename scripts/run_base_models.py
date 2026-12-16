@@ -57,6 +57,7 @@ from scripts.run_synthetic import (  # noqa: E402
     summarise,
 )
 from uplift.learners import BaseLearner  # noqa: E402
+from uplift.registry import BASE_MODEL_FITTED  # noqa: E402
 
 BASE_MODEL = "base_model"
 LINEAR_MAX_ITER = 1_000
@@ -142,7 +143,7 @@ def run_base_model(
     rows: list[dict] = []
     for scenario, params in SCENARIOS.items():
         for seed in seeds:
-            rows.extend(evaluate(scenario, params, n, seed, build))
+            rows.extend(evaluate(scenario, params, n, seed, build, BASE_MODEL_FITTED))
             print(f"  {name} {scenario} seed={seed} done", flush=True)
     return pd.DataFrame(rows).assign(**{BASE_MODEL: name})
 

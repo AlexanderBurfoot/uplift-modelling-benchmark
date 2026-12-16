@@ -329,11 +329,3 @@ class DRLearner(BaseLearner):
 
     def predict_uplift(self, X) -> np.ndarray:
         return self.effect_model_.predict(_as_array(X))
-
-
-LEARNERS = {
-    cls.name: cls for cls in (ResponseModel, SLearner, TLearner, XLearner, DRLearner)
-}
-
-# Fitted and scored alongside the learners but never compared with them.
-DIAGNOSTICS = {ControlResponseModel.name: ControlResponseModel}
