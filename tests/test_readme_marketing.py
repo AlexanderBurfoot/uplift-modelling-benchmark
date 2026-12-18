@@ -6,7 +6,7 @@ is introduced on purpose and must be reported.
 
 import pytest
 
-from scripts.readme_common import README
+from scripts.readme_common import README, RESULTS_DOC
 from scripts.readme_marketing import HEADING, check_marketing
 from scripts.readme_power import check_power
 
@@ -53,7 +53,7 @@ def test_naming_the_t_learner_among_the_early_learners_is_caught(readme):
 
 def test_a_number_no_check_covers_is_caught(readme):
     failures = failures_after(
-        readme, "The sections below give the evidence.", "Most teams need 3 tests."
+        readme, "how many to contact.", "how many to contact. Most need 3 tests."
     )
     assert any("no check covers" in failure for failure in failures)
 
@@ -72,7 +72,8 @@ def test_a_missing_summary_is_reported(readme):
         ("unresolved at 1,280,000", "unresolved at 320,000"),
     ],
 )
-def test_a_changed_campaign_size_in_the_sample_size_section_is_caught(readme, old, new):
-    altered = readme.replace(old, new)
-    assert altered != readme, f"'{old}' is not in the README"
+def test_a_changed_campaign_size_in_the_sample_size_section_is_caught(old, new):
+    results = RESULTS_DOC.read_text()
+    altered = results.replace(old, new)
+    assert altered != results, f"'{old}' is not in RESULTS.md"
     assert check_power(altered)[0]

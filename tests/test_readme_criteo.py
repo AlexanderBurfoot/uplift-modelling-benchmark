@@ -1,4 +1,4 @@
-"""Tests for the check on the README's Criteo section.
+"""Tests for the check on the Criteo section of docs/RESULTS.md.
 
 As for the other sections, each kind of drift the check claims to catch is
 introduced on purpose and must be reported.
@@ -8,19 +8,19 @@ import pandas as pd
 import pytest
 
 from scripts import readme_criteo
-from scripts.readme_common import README
+from scripts.readme_common import README, RESULTS_DOC
 from scripts.readme_criteo import HEADING, check_criteo, response_standing
 from scripts.readme_marketing import check_marketing
 
 
 @pytest.fixture(scope="module")
 def readme():
-    return README.read_text()
+    return RESULTS_DOC.read_text()
 
 
 def failures_after(readme: str, old: str, new: str) -> list[str]:
     altered = readme.replace(old, new)
-    assert altered != readme, f"'{old}' is not in the README"
+    assert altered != readme, f"'{old}' is not in RESULTS.md"
     return check_criteo(altered)[0]
 
 
@@ -87,7 +87,8 @@ def test_a_stale_stability_file_is_caught(readme, tmp_path):
     assert failures == ["criteo_stability.csv is stale; rerun scripts/run_criteo.py"]
 
 
-def test_the_marketing_summary_checks_the_criteo_claim(readme):
+def test_the_marketing_summary_checks_the_criteo_claim():
+    readme = README.read_text()
     altered = readme.replace("Qini area of 928.8\n", "Qini area of 938.8\n")
     assert altered != readme
     assert check_marketing(altered)[0]
@@ -95,4 +96,4 @@ def test_the_marketing_summary_checks_the_criteo_claim(readme):
 
 def test_a_missing_section_is_reported(readme):
     failures, _ = check_criteo(readme.replace(HEADING, "## Something else"))
-    assert failures == [f"README has no '{HEADING}' section"]
+    assert failures == [f"RESULTS.md has no '{HEADING}' section"]

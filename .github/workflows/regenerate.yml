@@ -5,7 +5,8 @@ name: regenerate results
 # committed results, which come from macOS on Apple silicon. Row-level
 # differences are reported; the run fails only when a conclusion changes:
 # a comparison's significance or direction, a power verdict, or a number
-# the README quotes. docs/DECISIONS.md records what differs and why.
+# the README or docs/RESULTS.md quotes. docs/DECISIONS.md records what
+# differs and why.
 #
 # Started by hand from the Actions tab, never on push: a run takes about
 # an hour and a half.
@@ -36,6 +37,7 @@ jobs:
           - run_base_models
           - run_hillstrom_base_models
           - run_criteo
+          - run_criteo_power
     defaults:
       run:
         shell: bash

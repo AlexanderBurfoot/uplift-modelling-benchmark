@@ -5,7 +5,7 @@ import pytest
 
 from scripts.pinned_environment import reproduction_blockers
 from scripts.readme_base_models import check_base_models
-from scripts.readme_common import README
+from scripts.readme_common import RESULTS_DOC
 from scripts.run_base_models import BASE_MODEL, BASE_MODELS, builder
 from scripts.run_hillstrom import RESULTS, SPLIT_SEEDS, evaluate
 from uplift.data import feature_columns, load_hillstrom
@@ -74,12 +74,12 @@ def test_committed_results_cover_every_base_model_split_and_learner():
 
 @pytest.fixture
 def readme():
-    return README.read_text()
+    return RESULTS_DOC.read_text()
 
 
 def failures_after(readme: str, old: str, new: str) -> list[str]:
     altered = readme.replace(old, new)
-    assert altered != readme, f"README no longer contains {old!r}"
+    assert altered != readme, f"RESULTS.md no longer contains {old!r}"
     return check_base_models(altered)[0]
 
 

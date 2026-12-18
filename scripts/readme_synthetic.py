@@ -1,4 +1,4 @@
-"""Check the README's synthetic section against the synthetic results.
+"""Check docs/RESULTS.md's synthetic section against the synthetic results.
 
 The ratio table is compared with the summary recomputed from
 results/synthetic_results.csv, including which cells are bold: a learner is
@@ -47,7 +47,7 @@ COMPARISON_TABLE = "Comparison"
 LEAK_TABLE = "Control-only ratio"
 CONTROL_ONLY = ControlResponseModel.name
 
-# README row label phrase -> scenario key in the results file.
+# RESULTS.md row label phrase -> scenario key in the results file.
 RATIO_ROWS = {
     "Baseline": "baseline",
     "Constant effect": "constant_effect",
@@ -121,7 +121,7 @@ def check_ratio_table(
             claimed[scenario] = cells[1:]
     missing = set(RATIO_ROWS.values()) - set(claimed)
     if missing:
-        return [f"README synthetic table is missing rows: {sorted(missing)}"], 0
+        return [f"RESULTS.md synthetic table is missing rows: {sorted(missing)}"], 0
 
     failures = []
     for scenario, cells in sorted(claimed.items()):
@@ -131,7 +131,7 @@ def check_ratio_table(
             bold = cell.startswith("**")
             if bold != leads_every_comparison(comparisons, scenario, learner):
                 state = "bold" if bold else "not bold"
-                failures.append(f"{where}: README has it {state}, Holm disagrees")
+                failures.append(f"{where}: RESULTS.md has it {state}, Holm disagrees")
     return failures, len(claimed) * len(RATIO_COLUMNS)
 
 
@@ -175,7 +175,7 @@ def check_comparison_table(
     }
     if wanted - seen:
         failures.append(
-            f"README comparison table is missing rows: {sorted(wanted - seen)}"
+            f"RESULTS.md comparison table is missing rows: {sorted(wanted - seen)}"
         )
     return failures, checked
 
@@ -199,12 +199,12 @@ def check_leak_table(
         failures, checked = failures + found, checked + count
     missing = set(COMPARISON_SCENARIOS.values()) - seen
     if missing:
-        failures.append(f"README leak table is missing rows: {sorted(missing)}")
+        failures.append(f"RESULTS.md leak table is missing rows: {sorted(missing)}")
     return failures, checked
 
 
 def scenario_percent(scenario: str, setting: str) -> float:
-    """A scenario setting as the README quotes it, in percent or points."""
+    """A scenario setting as RESULTS.md quotes it, in percent or points."""
     return SCENARIOS[scenario][setting] * PERCENT
 
 
@@ -436,10 +436,10 @@ def load(results_dir: Path) -> tuple[pd.DataFrame, pd.DataFrame, pd.DataFrame] |
 
 
 def check_synthetic(readme: str, results_dir: Path = RESULTS) -> tuple[list[str], int]:
-    """Compare every number in the README's synthetic section with the results."""
+    """Compare every number in RESULTS.md's synthetic section with the results."""
     text = section(readme, HEADING)
     if not text:
-        return [f"README has no '{HEADING}' section"], 0
+        return [f"RESULTS.md has no '{HEADING}' section"], 0
     loaded = load(results_dir)
     if isinstance(loaded, str):
         return [loaded], 0

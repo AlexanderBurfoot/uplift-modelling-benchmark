@@ -10,13 +10,13 @@ project's findings rest on instead, file by file:
         SIGNIFICANCE) and, where it is on both sides, which way it points.
         The sign of a difference that is not significant is not a finding;
         on x86 one such difference changes sign.
-    power_summary.csv, hillstrom_power_summary.csv
+    power_summary.csv, hillstrom_power_summary.csv, criteo_power_summary.csv
         whether each gap is detectable.
 
 Rows are matched on their identifying columns, and a file or row missing
 from either side counts as a changed conclusion. The numbers the README
-quotes are held to their quoted precision by check_readme_claims.py,
-which the regenerate workflow runs alongside this.
+and docs/RESULTS.md quote are held to their quoted precision by
+check_readme_claims.py, which the regenerate workflow runs alongside this.
 
     python scripts/compare_conclusions.py COMMITTED_DIR REGENERATED_DIR
 
@@ -45,6 +45,7 @@ COMPARISON_KEYS = {
 POWER_KEYS = {
     "power_summary.csv": ["scenario", "gap", "n"],
     "hillstrom_power_summary.csv": ["gap", "n"],
+    "criteo_power_summary.csv": ["gap", "n"],
 }
 KEY_SEPARATOR = " / "
 USAGE = "usage: compare_conclusions.py COMMITTED_DIR REGENERATED_DIR"

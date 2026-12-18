@@ -1,4 +1,4 @@
-"""Check the README's base-model section against the base-model results.
+"""Check docs/RESULTS.md's base-model section against the base-model results.
 
 The synthetic half is checked here and the Hillstrom half in
 readme_hillstrom_base_models.py. On synthetic data the boosted-tree rows
@@ -51,7 +51,7 @@ SURVIVAL_TABLE = "Boosting"
 NOT_REBUILT = set(LEARNERS) - set(BASE_MODEL_LEARNERS)
 RATIO_COLUMNS = [name for name in SYNTHETIC_COLUMNS if name not in NOT_REBUILT]
 BOOSTING = "boosting"
-# README label -> base model key, in the survival table's column order.
+# RESULTS.md label -> base model key, in the survival table's column order.
 BASE_LABELS = {"Boosting": BOOSTING, "Linear": "linear", "Forest": "forest"}
 RESPONSE = ResponseModel.name
 CONTROL_ONLY = ControlResponseModel.name
@@ -116,7 +116,7 @@ def check_ratio_table(
     }
     missing = expected - set(claimed)
     if missing:
-        return [f"README base-model table is missing rows: {sorted(missing)}"], 0
+        return [f"RESULTS.md base-model table is missing rows: {sorted(missing)}"], 0
 
     failures = []
     for (scenario, base), cells in sorted(claimed.items()):
@@ -125,7 +125,7 @@ def check_ratio_table(
             failures += compare_cell(where, cell, [ratios[base].loc[(scenario, learner)]])
             leads = leads_every_comparison(comparisons.loc[base], scenario, learner)
             if cell.startswith("**") != leads:
-                failures.append(f"{where}: README bold disagrees with Holm")
+                failures.append(f"{where}: RESULTS.md bold disagrees with Holm")
     return failures, len(claimed) * len(RATIO_COLUMNS)
 
 
@@ -161,7 +161,7 @@ def check_survival_table(
     for label in (OVER_RESPONSE, BETWEEN):
         row = next((cells for cells in rows if label in cells[0]), None)
         if row is None or len(row) != len(BASE_LABELS) + 1:
-            failures.append(f"README survival table has no row for '{label}'")
+            failures.append(f"RESULTS.md survival table has no row for '{label}'")
             continue
         for base, cell in zip(BASE_LABELS.values(), row[1:], strict=True):
             failures += compare_cell(
@@ -299,10 +299,10 @@ def linear_claims(ratios: dict[str, pd.Series]) -> list[Claim]:
 
 
 def check_base_models(readme: str, results_dir: Path = RESULTS) -> tuple[list[str], int]:
-    """Compare every number in the README's base-model section with the results."""
+    """Compare every number in RESULTS.md's base-model section with the results."""
     text = section(readme, HEADING)
     if not text:
-        return [f"README has no '{HEADING}' section"], 0
+        return [f"RESULTS.md has no '{HEADING}' section"], 0
     loaded = load(results_dir)
     splits = hillstrom.load(results_dir)
     for failed in (loaded, splits):

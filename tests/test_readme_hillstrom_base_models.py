@@ -8,7 +8,7 @@ the amount the README states, and never the counts of splits won.
 import pytest
 
 from scripts.readme_base_models import check_base_models
-from scripts.readme_common import README, within_tolerance
+from scripts.readme_common import RESULTS_DOC, within_tolerance
 from scripts.readme_hillstrom_base_models import PLATFORM_TOLERANCE
 
 # The committed DR-learner means are 45.9123 (boosting), 52.3634 (linear)
@@ -18,7 +18,7 @@ STATED = "each mean differs by up to 0.1 from these"
 
 
 def check_with(old: str, new: str) -> list[str]:
-    readme = README.read_text()
+    readme = RESULTS_DOC.read_text()
     assert old in readme
     return check_base_models(readme.replace(old, new))[0]
 

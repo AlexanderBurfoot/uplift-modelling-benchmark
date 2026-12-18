@@ -1,4 +1,4 @@
-"""Check the README's Criteo section against the Criteo results.
+"""Check docs/RESULTS.md's Criteo section against the Criteo results.
 
 Compares the table with results/criteo_stability.csv and every prose
 number with the Criteo results files, as the Hillstrom check does. One
@@ -82,7 +82,7 @@ def check_table(
             checked += len(values)
     missing = set(ROWS.values()) - seen
     if missing:
-        failures.append(f"README Criteo table is missing rows: {sorted(missing)}")
+        failures.append(f"RESULTS.md Criteo table is missing rows: {sorted(missing)}")
     return failures, checked
 
 
@@ -233,10 +233,10 @@ def load(results_dir: Path):
 
 
 def check_criteo(readme: str, results_dir: Path = RESULTS) -> tuple[list[str], int]:
-    """Compare every number in the README's Criteo section with the results."""
+    """Compare every number in RESULTS.md's Criteo section with the results."""
     text = section(readme, HEADING)
     if not text:
-        return [f"README has no '{HEADING}' section"], 0
+        return [f"RESULTS.md has no '{HEADING}' section"], 0
     loaded = load(results_dir)
     if isinstance(loaded, str):
         return [loaded], 0

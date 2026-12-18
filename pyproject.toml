@@ -33,7 +33,7 @@ classifiers = [
 # and a new minor version can restyle code that has not changed. Raise the
 # range on purpose, reformatting in the same commit.
 dev = ["pytest>=7.4", "ruff>=0.17,<0.18"]
-# For scripts/make_charts.py, which draws the README's charts. 3.10 for
+# For scripts/make_charts.py, which draws the documents' charts. 3.10 for
 # repeatable SVG clip-path ids; the committed charts were drawn with
 # CHARTS_MATPLOTLIB in that script.
 charts = ["matplotlib>=3.10"]

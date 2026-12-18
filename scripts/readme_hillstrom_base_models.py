@@ -1,4 +1,4 @@
-"""The Hillstrom half of the README's base-model section.
+"""The Hillstrom half of the base-model section in docs/RESULTS.md.
 
 The boosted-tree rows come from the main Hillstrom run, the linear and
 forest rows from results/hillstrom_base_model_results.csv. Hillstrom has no
@@ -23,7 +23,7 @@ BOOSTING = "boosting"
 BASES = [BOOSTING, "linear", "forest"]
 RESPONSE = "response"
 CONTROL_ONLY = "control-only response"
-# README row label -> learner name, in the table's order.
+# RESULTS.md row label -> learner name, in the table's order.
 ROWS = {
     "Response model": RESPONSE,
     "S-learner": "s-learner",
@@ -35,7 +35,7 @@ UPLIFT = [name for name in ROWS.values() if name != RESPONSE]
 FILES = ["hillstrom_results.csv", "hillstrom_base_model_results.csv"]
 # Forest means depend on the processor: on GitHub's x86 runners the five in
 # the table moved by up to 0.086 from the Apple silicon values committed
-# (docs/DECISIONS.md, 2026-12-15). The README states this allowance, and
+# (docs/DECISIONS.md, 2026-12-15). RESULTS.md states this allowance, and
 # the counts of splits won beside each mean are still held exactly.
 PLATFORM_TOLERANCE = 0.1
 VARIES_WITH_PROCESSOR = {"forest"}
@@ -72,7 +72,7 @@ def check_table(
     for label, learner in ROWS.items():
         row = next((cells for cells in rows if cells[0] == label), None)
         if row is None or len(row) != len(BASES) + 1:
-            failures.append(f"README Hillstrom base-model table has no row '{label}'")
+            failures.append(f"RESULTS.md Hillstrom base-model table has no row '{label}'")
             continue
         for base, cell in zip(BASES, row[1:], strict=True):
             by_split = splits[base]

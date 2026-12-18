@@ -1,5 +1,8 @@
 """Shared parsing for the README checks: numbers, tolerances, tables, prose.
 
+The checks read the README's marketing summary and every section of
+docs/RESULTS.md; "the text" below means whichever of the two is checked.
+
 Used by every readme_*.py check. The rule they all apply is
 that every number in a checked section is accounted for: a table cell is
 compared with the results, a number in prose must be matched by a claim,
@@ -17,9 +20,11 @@ import pandas as pd
 
 ROOT = Path(__file__).resolve().parent.parent
 README = ROOT / "README.md"
+# The full results, moved out of the README to keep it short.
+RESULTS_DOC = ROOT / "docs" / "RESULTS.md"
 RESULTS = ROOT / "results"
 
-# The README rounds, so a true value can legitimately sit half a unit of the
+# The text rounds, so a true value can legitimately sit half a unit of the
 # last quoted digit away. Slightly over half absorbs that plus float
 # representation slack, while still catching any real drift between the
 # prose and the committed results. At two decimals this is 0.0055.
@@ -29,7 +34,7 @@ PERCENT = 100
 NOT_APPLICABLE = "—"
 NUMBER = re.compile(r"[−-]?\$?\d[\d,]*(?:\.\d+)?%?")
 
-# A prose claim: a regular expression whose groups capture README numbers,
+# A prose claim: a regular expression whose groups capture quoted numbers,
 # and the values those groups must hold, in order.
 Claim = tuple[str, list[float]]
 
@@ -40,7 +45,7 @@ def unless(holds: bool, value: float) -> float:
 
 
 def parse_number(token: str) -> float:
-    """Read a README number: typographic minus, bold, $, % and commas allowed."""
+    """Read a quoted number: typographic minus, bold, $, % and commas allowed."""
     cleaned = token.strip("*").replace("−", "-").replace("$", "").replace(",", "")
     return float(cleaned.rstrip("%"))
 
@@ -48,7 +53,7 @@ def parse_number(token: str) -> float:
 def within_tolerance(token: str, actual: float, allowance: float = 0.0) -> bool:
     """Whether ``token`` is ``actual`` rounded to the decimals it is quoted at.
 
-    ``allowance`` widens that for a value the README says varies by more
+    ``allowance`` widens that for a value the text says varies by more
     than its rounding, such as a forest mean that depends on the processor.
     """
     fraction = token.strip("*").rstrip("%").partition(".")[2]
@@ -99,7 +104,7 @@ def prose_of(text: str) -> str:
 
 
 def section(text: str, heading: str) -> str:
-    """The README text from ``heading`` up to the next second-level heading."""
+    """The text from ``heading`` up to the next second-level heading."""
     start = text.find(heading)
     if start == -1:
         return ""
@@ -110,22 +115,22 @@ def section(text: str, heading: str) -> str:
 def compare_cell(
     where: str, cell: str, expected: list[float], allowances: list[float] | None = None
 ) -> list[str]:
-    """Failures from comparing one README cell with its expected values.
+    """Failures from comparing one table cell with its expected values.
 
     A dash claims the value does not exist, so it must face NaN, and a
     number must never face NaN. ``allowances``, one per expected value,
-    widen the rounding tolerance where the README says a value varies.
+    widen the rounding tolerance where the text says a value varies.
     """
     if cell == NOT_APPLICABLE:
         if all(math.isnan(value) for value in expected):
             return []
-        return [f"{where}: README says {NOT_APPLICABLE}, results give {expected}"]
+        return [f"{where}: the text says {NOT_APPLICABLE}, results give {expected}"]
     tokens = NUMBER.findall(cell)
     if len(tokens) != len(expected):
-        return [f"{where}: README has {len(tokens)} numbers, expected {len(expected)}"]
+        return [f"{where}: the text has {len(tokens)} numbers, expected {len(expected)}"]
     allowances = allowances or [0.0] * len(expected)
     return [
-        f"{where}: README says {token}, results give {value:.4g}"
+        f"{where}: the text says {token}, results give {value:.4g}"
         for token, value, allowance in zip(tokens, expected, allowances, strict=True)
         if math.isnan(value) or not within_tolerance(token, value, allowance)
     ]
@@ -147,7 +152,7 @@ def check_prose(name: str, prose: str, claims: list[Claim]) -> tuple[list[str], 
             for token, value in zip(match.groups(), expected, strict=True):
                 if not within_tolerance(token, value):
                     failures.append(
-                        f"{name} '{match.group(0)}': README says {token}, "
+                        f"{name} '{match.group(0)}': the text says {token}, "
                         f"results give {value:.4g}"
                     )
             checked += len(expected)

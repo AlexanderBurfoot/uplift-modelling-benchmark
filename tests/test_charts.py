@@ -1,6 +1,7 @@
-"""Tests for the README's charts: drawn from the results, current, and shown.
+"""Tests for the charts: drawn from the results, current, and shown.
 
-Drawing needs matplotlib (the charts extra); the README checks do not.
+The charts appear in the README and in docs/RESULTS.md. Drawing needs
+matplotlib (the charts extra); the checks on the documents do not.
 """
 
 import re
@@ -10,29 +11,36 @@ import pytest
 
 ROOT = Path(__file__).resolve().parent.parent
 CHARTS = ROOT / "docs" / "charts"
-README = ROOT / "README.md"
-CHART_LINK = re.compile(r"docs/charts/[\w-]+\.svg")
+DOCUMENTS = [ROOT / "README.md", ROOT / "docs" / "RESULTS.md"]
+CHART_LINK = re.compile(r'(?:src|srcset)="([\w/.-]+\.svg)"')
 
 
-def test_every_chart_the_readme_shows_exists():
-    linked = set(CHART_LINK.findall(README.read_text(encoding="utf-8")))
-    assert linked
-    missing = [link for link in linked if not (ROOT / link).exists()]
-    assert not missing
+def shown_charts() -> list[Path]:
+    """Every chart file the documents link, resolved from where each links it."""
+    return [
+        (document.parent / link).resolve()
+        for document in DOCUMENTS
+        for link in CHART_LINK.findall(document.read_text(encoding="utf-8"))
+    ]
 
 
-def test_every_committed_chart_is_shown_in_the_readme():
-    linked = set(CHART_LINK.findall(README.read_text(encoding="utf-8")))
-    committed = {f"docs/charts/{path.name}" for path in CHARTS.glob("*.svg")}
-    assert committed == linked
+def test_every_chart_the_documents_show_exists():
+    shown = shown_charts()
+    assert shown
+    assert [path for path in shown if not path.exists()] == []
+
+
+def test_every_committed_chart_is_shown_once():
+    shown = shown_charts()
+    assert sorted(shown) == sorted(path.resolve() for path in CHARTS.glob("*.svg"))
 
 
 def test_each_chart_is_shown_in_both_themes():
-    linked = CHART_LINK.findall(README.read_text(encoding="utf-8"))
-    names = {Path(link).stem.rpartition("-")[0] for link in linked}
-    for name in names:
-        assert f"docs/charts/{name}-light.svg" in linked
-        assert f"docs/charts/{name}-dark.svg" in linked
+    shown = set(shown_charts())
+    for path in shown:
+        name = path.stem.rpartition("-")[0]
+        assert path.with_name(f"{name}-light.svg") in shown
+        assert path.with_name(f"{name}-dark.svg") in shown
 
 
 @pytest.fixture(scope="module")

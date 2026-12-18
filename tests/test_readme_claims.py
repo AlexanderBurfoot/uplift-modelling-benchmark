@@ -11,7 +11,7 @@ import pytest
 
 from scripts import readme_hillstrom, readme_power, readme_synthetic
 from scripts.readme_base_models import check_base_models
-from scripts.readme_common import README, RESULTS, within_tolerance
+from scripts.readme_common import RESULTS, RESULTS_DOC, within_tolerance
 from scripts.readme_hillstrom import check_hillstrom
 from scripts.readme_power import check_cell, check_power, detectable_from
 from scripts.readme_synthetic import check_synthetic
@@ -24,7 +24,7 @@ def copy_results(names: list[str], destination):
 
 @pytest.fixture
 def readme():
-    return README.read_text()
+    return RESULTS_DOC.read_text()
 
 
 @pytest.mark.parametrize(
@@ -185,7 +185,7 @@ def test_a_changed_uplift_forest_split_count_on_hillstrom_is_caught(readme):
     )
     assert altered != readme
     failures, _ = check_hillstrom(altered)
-    assert any("README says 14, results give 12" in failure for failure in failures)
+    assert any("the text says 14, results give 12" in failure for failure in failures)
 
 
 def test_a_stale_comparisons_file_is_caught(readme, tmp_path):
@@ -276,8 +276,9 @@ def test_a_changed_sample_size_prose_number_is_caught(readme):
 
 
 def test_a_stale_power_summary_is_caught(readme, tmp_path):
-    power_files = [*readme_power.FILES, *readme_power.FILES.values()]
-    copy_results([*power_files, "hillstrom_ate.csv"], tmp_path)
+    summaries = [summary for summary, _, _ in readme_power.FILES.values()]
+    power_files = [*readme_power.FILES, *summaries]
+    copy_results([*power_files, "hillstrom_ate.csv", "criteo_ate.csv"], tmp_path)
     summary = pd.read_csv(tmp_path / "power_summary.csv")
     summary.loc[0, "mean_difference"] += 1
     summary.to_csv(tmp_path / "power_summary.csv", index=False)

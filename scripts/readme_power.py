@@ -1,10 +1,10 @@
-"""Check the README's sample-size section against the power summaries.
+"""Check docs/RESULTS.md's sample-size section against the power summaries.
 
 Each table cell is the smallest size from which a gap is detectable at
-every larger size run, recomputed from results/power_summary.csv and
-results/hillstrom_power_summary.csv. Both summaries must still match the
-per-seed files they were built from, and every prose number is matched by
-a claim, as in the other sections.
+every larger size run, recomputed from results/power_summary.csv,
+results/hillstrom_power_summary.csv and results/criteo_power_summary.csv.
+Each summary must still match the per-seed file it was built from, and
+every prose number is matched by a claim, as in the other sections.
 """
 
 from __future__ import annotations
@@ -28,6 +28,7 @@ from scripts.readme_common import (
     tables,
     unless,
 )
+from scripts.run_criteo_power import summarise as summarise_criteo
 from scripts.run_hillstrom_power import SUBSAMPLE_SIZES
 from scripts.run_hillstrom_power import summarise as summarise_hillstrom
 from scripts.run_power import (
@@ -44,7 +45,9 @@ HEADING = "## How large an experiment needs to be"
 TABLE = "Baseline (5pp)"
 NEVER = "not by"
 HILLSTROM = "hillstrom"
-COLUMNS = ["baseline", "small_effect", HILLSTROM]
+CRITEO = "criteo"
+COLUMNS = ["baseline", "small_effect", HILLSTROM, CRITEO]
+MILLION = 1_000_000
 FOREST = UpliftForest.name
 LEARNER_NAMES = {
     "S-learner": "s-learner",
@@ -69,14 +72,21 @@ FOREST_PAIRS = [
     for label, name in LEARNER_NAMES.items()
     if name != FOREST
 ]
+# Per-seed results -> (the summary built from them, how it is built, how many
+# index columns it has: the synthetic one is also indexed by scenario).
 FILES = {
-    "power_results.csv": "power_summary.csv",
-    "hillstrom_power_results.csv": "hillstrom_power_summary.csv",
+    "power_results.csv": ("power_summary.csv", summarise_power, 3),
+    "hillstrom_power_results.csv": (
+        "hillstrom_power_summary.csv",
+        summarise_hillstrom,
+        2,
+    ),
+    "criteo_power_results.csv": ("criteo_power_summary.csv", summarise_criteo, 2),
 }
 
 
 def table_rows() -> dict[str, tuple[str, bool]]:
-    """README row label -> (gap in the summaries, whether the row says "beats")."""
+    """RESULTS.md row label -> (gap in the summaries, whether the row says "beats")."""
     rows = {
         "Ranking on the true effect beats random": ("oracle minus random", True),
         "Response model beats random": ("response minus random", True),
@@ -119,13 +129,13 @@ def check_cell(where: str, cell: str, gap: pd.DataFrame | None, beats: bool) -> 
     first = detectable_from(gap)
     if first is None:
         if not cell.startswith(NEVER):
-            return [f"{where}: README gives a size, results never reach one"]
+            return [f"{where}: RESULTS.md gives a size, results never reach one"]
         return compare_cell(where, cell, [gap.index.max()])
     if cell.startswith(NEVER):
-        return [f"{where}: README says {cell}, results detect it from {first:,.0f}"]
+        return [f"{where}: RESULTS.md says {cell}, results detect it from {first:,.0f}"]
     failures = compare_cell(where, cell, [first])
     if beats and (gap.loc[gap.index >= first, "mean_difference"] <= 0).any():
-        failures.append(f"{where}: README says 'beats', but the gap is not positive")
+        failures.append(f"{where}: RESULTS.md says 'beats', but the gap is not positive")
     return failures
 
 
@@ -147,7 +157,9 @@ def check_table(
             checked += 1
     missing = set(expected) - seen
     if missing:
-        failures.append(f"README sample-size table is missing rows: {sorted(missing)}")
+        failures.append(
+            f"RESULTS.md sample-size table is missing rows: {sorted(missing)}"
+        )
     return failures, checked
 
 
@@ -212,7 +224,7 @@ EARLY_AGAINST_RANDOM = ["s-learner", "x-learner", "dr-learner"]
 
 
 class CampaignSizes(NamedTuple):
-    """Baseline sizes quoted where the README restates the table for a campaign.
+    """Baseline sizes quoted where RESULTS.md restates the table for a campaign.
 
     Each is NaN where the wording around it stops holding, so its claim fails.
     """
@@ -350,6 +362,66 @@ def hillstrom_claims(summaries: dict[str, pd.DataFrame], effect: float) -> list[
     ]
 
 
+class CriteoVerdicts(NamedTuple):
+    """What separate Criteo tests detect, as the prose words it.
+
+    Each is NaN where the wording stops holding, so its claim fails.
+    """
+
+    beats_random: float  # the one size from which every ranking beats random
+    nothing_further: float  # the largest size, while no other gap is detected
+
+
+def criteo_verdicts(summaries: dict[str, pd.DataFrame]) -> CriteoVerdicts:
+    rankings = ["response", *LEARNER_NAMES.values()]
+    against_random = [f"{name} minus random" for name in rankings]
+    firsts = {first_size(summaries, CRITEO, gap) for gap in against_random}
+    first = firsts.pop() if len(firsts) == 1 else math.nan
+    summary = summaries[CRITEO]
+    gaps = summary.index.get_level_values("gap")
+    sizes = summary.index.get_level_values("n")
+    # "No model beat random below" it: nothing detected at a smaller size.
+    earlier = summary.loc[gaps.isin(against_random) & (sizes < first), "detectable"]
+    beyond_random = ~gaps.str.endswith(" minus random")
+    return CriteoVerdicts(
+        beats_random=unless(not earlier.any(), first),
+        nothing_further=unless(
+            not summary.loc[beyond_random, "detectable"].any(), max(SIZES)
+        ),
+    )
+
+
+def criteo_claims(
+    summaries: dict[str, pd.DataFrame], draws: pd.Series, ate: pd.Series
+) -> list[Claim]:
+    """The Criteo sentence in the design paragraph, and the Criteo paragraph."""
+    largest = max(SIZES)
+    small = SCENARIOS["small_effect"]["effect_size"]
+    usual = set(draws.drop(largest))
+    verdicts = criteo_verdicts(summaries)
+    like_synthetic = {
+        first_size(summaries, "small_effect", f"{name} minus random")
+        for name in ("x-learner", "dr-learner")
+    } == {verdicts.beats_random}
+    return [
+        (
+            r"draws separate Criteo tests at the five synthetic sizes, (\d+) at "
+            r"each but (\d+) at (\d[\d,]*)",
+            [unless(len(usual) == 1, max(usual)), draws[largest], largest],
+        ),
+        (r"match the (\d)pp column", [small * PERCENT]),
+        (r"lifted visits by (\d\.\d) point", [ate["effect"] * PERCENT]),
+        (r"its (\d+) million users", [ate["customers"] / MILLION]),
+        (
+            r"beats random from (\d[\d,]*) users, the response model included, the "
+            r"size at which the synthetic X- and DR-learners do",
+            [unless(like_synthetic, verdicts.beats_random)],
+        ),
+        (r"at any size up to (\d[\d,]*)\.", [verdicts.nothing_further]),
+        (r"rests on (\d+) tests rather than (\d+)", [draws[largest], max(usual)]),
+    ]
+
+
 def same_start_failures(summaries: dict[str, pd.DataFrame]) -> list[str]:
     """The prose says the S-learner beats random from the same size on both."""
     gap = "s-learner minus random"
@@ -360,43 +432,50 @@ def same_start_failures(summaries: dict[str, pd.DataFrame]) -> list[str]:
     return [f"sample size: S-learner starts at {synthetic:,.0f} and {real:,.0f}"]
 
 
-def load(results_dir: Path) -> tuple[dict[str, pd.DataFrame], pd.DataFrame] | str:
-    """Summaries keyed by table column, and the synthetic per-seed results."""
-    needed = [name for pair in FILES.items() for name in pair]
+class PowerRuns(NamedTuple):
+    summaries: dict[str, pd.DataFrame]  # keyed by table column
+    synthetic: pd.DataFrame  # the synthetic per-seed results
+    criteo_draws: pd.Series  # separate Criteo draws at each size
+
+
+def load(results_dir: Path) -> PowerRuns | str:
+    """Every power summary, checked against the per-seed file it came from."""
+    needed = [*FILES, *(summary for summary, _, _ in FILES.values())]
     missing = [name for name in needed if not (results_dir / name).exists()]
     if missing:
-        return f"{missing} missing; run scripts/run_power.py and run_hillstrom_power.py"
-    synthetic = pd.read_csv(results_dir / "power_results.csv")
-    stored = pd.read_csv(results_dir / FILES["power_results.csv"], index_col=[0, 1, 2])
-    real = pd.read_csv(results_dir / "hillstrom_power_results.csv")
-    stored_real = pd.read_csv(
-        results_dir / FILES["hillstrom_power_results.csv"], index_col=[0, 1]
-    )
-    for name, recomputed, kept in [
-        ("power_summary.csv", summarise_power(synthetic), stored),
-        ("hillstrom_power_summary.csv", summarise_hillstrom(real), stored_real),
-    ]:
-        if not frames_match(recomputed, kept):
-            return f"{name} is stale; rerun the script that writes it"
-    summaries = {column: stored.xs(column, level="scenario") for column in COLUMNS[:2]}
-    summaries[HILLSTROM] = stored_real
-    return summaries, synthetic
+        return f"{missing} missing; run the scripts/run_*power.py that write them"
+    per_seed, stored = {}, {}
+    for results, (summary, summarise, levels) in FILES.items():
+        per_seed[results] = pd.read_csv(results_dir / results)
+        index = list(range(levels))
+        stored[summary] = pd.read_csv(results_dir / summary, index_col=index)
+        if not frames_match(summarise(per_seed[results]), stored[summary]):
+            return f"{summary} is stale; rerun the script that writes it"
+    synthetic = stored["power_summary.csv"]
+    summaries = {column: synthetic.xs(column, level="scenario") for column in COLUMNS[:2]}
+    summaries[HILLSTROM] = stored["hillstrom_power_summary.csv"]
+    summaries[CRITEO] = stored["criteo_power_summary.csv"]
+    criteo = per_seed["criteo_power_results.csv"]
+    draws = criteo.groupby("n")["seed"].nunique()
+    return PowerRuns(summaries, per_seed["power_results.csv"], draws)
 
 
 def check_power(readme: str, results_dir: Path = RESULTS) -> tuple[list[str], int]:
-    """Compare every number in the README's sample-size section with the results."""
+    """Compare every number in RESULTS.md's sample-size section with the results."""
     text = section(readme, HEADING)
     if not text:
-        return [f"README has no '{HEADING}' section"], 0
+        return [f"RESULTS.md has no '{HEADING}' section"], 0
     loaded = load(results_dir)
     if isinstance(loaded, str):
         return [loaded], 0
-    summaries, synthetic = loaded
+    summaries, synthetic, draws = loaded
     seeds = synthetic["seed"].nunique()
     full_sample = summaries[HILLSTROM].index.get_level_values("n").max()
     effect = pd.read_csv(results_dir / "hillstrom_ate.csv")["effect"].iloc[0]
+    criteo_ate = pd.read_csv(results_dir / "criteo_ate.csv").iloc[0]
     claims = [
         *design_claims(seeds, full_sample),
+        *criteo_claims(summaries, draws, criteo_ate),
         *campaign_claims(summaries),
         *scaling_claims(summaries),
         *learner_gap_claims(summaries, seeds),

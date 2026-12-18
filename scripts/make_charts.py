@@ -1,11 +1,11 @@
-"""Draw the README's charts from the committed results.
+"""Draw the charts in the README and docs/RESULTS.md from the results.
 
     pip install -e ".[charts]"
     python scripts/make_charts.py
 
 Reads results/ only and fits nothing. Writes a light and a dark SVG of each
-chart to docs/charts/; the README shows them through <picture>, so each
-reader gets the one matching their GitHub theme:
+chart to docs/charts/; the documents show them through <picture>, so
+each reader gets the one matching their GitHub theme:
 
     qini-curves   incremental visits against the share contacted, one split
     qini-areas    Qini area on every split, Hillstrom and Criteo
@@ -73,9 +73,10 @@ DATASETS = {"hillstrom": "Hillstrom email", "criteo": "Criteo advertising"}
 # Its lines stay low at the small sizes, leaving room to name the threshold.
 SMALL_EFFECT = "small_effect"
 SCENARIO_TITLES = {
-    "baseline": "Campaign lifting conversion by 5 points",
-    "small_effect": "Campaign lifting conversion by 1 point",
+    "baseline": "Synthetic, 5-point lift",
+    "small_effect": "Synthetic, 1-point lift",
 }
+CRITEO_POWER_TITLE = "Criteo ads, separate tests"
 SIZE_TICKS = {
     5_000: "5K",
     20_000: "20K",
@@ -316,7 +317,7 @@ def draw_sample_size(
                linestyle=DASH, zorder=1)  # fmt: skip
     if label_threshold:
         ax.annotate(
-            f"Found by one test {POWER:.0%} of the time",
+            f"One test finds it\n{POWER:.0%} of the time",
             (min(SIZE_TICKS), REQUIRED_RATIO), xytext=(0, 4),
             textcoords="offset points", color=theme.secondary, fontsize=SMALL_FONT,
         )  # fmt: skip
@@ -324,18 +325,35 @@ def draw_sample_size(
     ax.xaxis.set_major_locator(FixedLocator(list(SIZE_TICKS)))
     ax.set_xticks(list(SIZE_TICKS), list(SIZE_TICKS.values()))
     ax.xaxis.set_minor_locator(FixedLocator([]))
-    ax.set_xlabel("Customers in the test, contacted and held back")
+
+
+def sample_size_panels(results: Path) -> list[tuple[str, pd.DataFrame]]:
+    """Each panel's title and gaps: the two synthetic lifts, then Criteo."""
+    synthetic = pd.read_csv(results / "power_summary.csv")
+    panels = [
+        (SCENARIO_TITLES[scenario], synthetic[synthetic["scenario"] == scenario])
+        for scenario in POWER_SCENARIOS
+    ]
+    return [
+        *panels,
+        (CRITEO_POWER_TITLE, pd.read_csv(results / "criteo_power_summary.csv")),
+    ]
 
 
 def sample_size_figure(results: Path, theme: Theme) -> Figure:
-    summary = pd.read_csv(results / "power_summary.csv")
+    panels = sample_size_panels(results)
     figure, axes = plt.subplots(
-        1, len(POWER_SCENARIOS), figsize=(FIGURE_WIDTH, PANEL_HEIGHT), sharey=True
+        1, len(panels), figsize=(FIGURE_WIDTH, PANEL_HEIGHT), sharey=True
     )
-    for ax, scenario in zip(axes, POWER_SCENARIOS, strict=True):
-        rows = summary[summary["scenario"] == scenario]
-        draw_sample_size(ax, rows, theme, label_threshold=scenario == SMALL_EFFECT)
-        ax.set_title(SCENARIO_TITLES[scenario])
+    for ax, (title, rows) in zip(axes, panels, strict=True):
+        is_small = title == SCENARIO_TITLES[SMALL_EFFECT]
+        draw_sample_size(ax, rows, theme, label_threshold=is_small)
+        ax.set_title(title)
+    figure.supxlabel(
+        "Customers in the test, contacted and held back",
+        color=theme.secondary,
+        fontsize=FONT_SIZE,
+    )
     axes[0].set_ylabel("Gap over its spread in one test")
     colors = family_colors(theme)
     legend_above(figure, [key(color, label) for label, color in colors.items()])

@@ -843,8 +843,60 @@ series also has a legend entry or a row label. The alt text and captions
 carry no digits and so add no claims to the README check; what they say
 was checked against the drawn charts.
 
+## 2026-12-17 — README split into three documents
+
+The README had grown to 829 lines, most of them evidence a marketing
+reader does not need first. It now holds the opening, the marketing
+summary with the Qini-curve and sample-size charts, a list of the
+evidence, the quick start, Scope and Licence: about 200 lines.
+`docs/RESULTS.md` holds the five results sections, moved word for word
+apart from chart paths and cross-references, and `docs/REPRODUCING.md`
+the lock, the skipped tests, regeneration, the charts and the
+cross-platform record that "Running it" used to carry.
+
+The README check now reads each section from the document that holds it:
+the marketing summary from the README, every other section from
+RESULTS.md. Each section checks exactly as many numbers as before the
+move, and every line of the old README is in one of the three documents
+except the cross-references that had to change. Splitting the prose
+further, or shortening it, was left for later: every sentence with a
+number is tied to a check, so shortening is slow work, and the split
+alone brings the README to a quarter of its length.
+
+## 2026-12-18 — Criteo sample sizes, from separate tests
+
+The README's sizing for a 1-point lift came from synthetic data alone.
+Hillstrom could not test it: its 42,693 customers only stretch to draws
+that overlap, so their spread understates how much separate experiments
+differ. Criteo's 14 million users and its 1.03-point effect on visits
+make a real test of it possible. `scripts/run_criteo_power.py` draws
+tests at the five synthetic sizes, shuffling the users once per size and
+cutting them into blocks, so no user is in two draws of one size. Twenty
+draws of 1,280,000 would need 25.6 million users, so that size has the
+ten that fit rather than overlapping draws; the text says so. Each draw
+is split and scored as in the Criteo run, the uplift forest included,
+and the 95% interval is kept because the draws are independent. The run
+took 22 minutes.
+
+Every ranking, the response model included, beats random from 320,000
+users and at no smaller size, as the synthetic X- and DR-learners do on
+the small effect; the synthetic S- and T-learners need 1,280,000. No
+uplift learner beats the response model, and no two are told apart, at
+any size up to 1,280,000, which fits the Criteo section's finding that
+the response model ranks among the uplift learners there. The sizing
+claim stands, and the README now says Criteo bears it out.
+
+The sample-size table gains a Criteo column, checked like the others,
+and the section a paragraph whose numbers each have a claim; those claims
+fail if any ranking is detected below 320,000 or any gap beyond random
+is detected at all. The sample-size chart gains a Criteo panel. A test
+refits one committed draw of 20,000 for the boosted learners, under the
+lock and with the data downloaded.
+
 ## Open
 
-The two curve files have been produced on macOS only. The next run of the
-regenerate workflow compares them across platforms, as it does every file
-in `results/`.
+The Qini-curve files and the three Criteo sample-size files have been
+produced on macOS only. The next run of the regenerate workflow compares
+them across platforms, as it does every file in `results/`; the Criteo
+sample-size job may lengthen that run, whose time is so far set by the
+synthetic sample-size run on Windows.

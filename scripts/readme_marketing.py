@@ -62,9 +62,16 @@ def criteo_claims(results: pd.DataFrame) -> list[Claim]:
     ]
 
 
-def sizing_claims(summaries: dict[str, pd.DataFrame], effect: float) -> list[Claim]:
-    """The paragraph on how large a test campaign must be."""
+def sizing_claims(
+    summaries: dict[str, pd.DataFrame], effect: float, criteo_effect: float
+) -> list[Claim]:
+    """The paragraph on how large a test campaign must be.
+
+    ``effect`` is Hillstrom's average effect on visits, ``criteo_effect``
+    Criteo's.
+    """
     sizes = readme_power.campaign_sizes(summaries)
+    criteo = readme_power.criteo_verdicts(summaries)
     large = SCENARIOS["baseline"]["effect_size"]
     small = SCENARIOS["small_effect"]["effect_size"]
     nothing_beats_random = readme_power.largest_size_beating_nothing(
@@ -87,6 +94,12 @@ def sizing_claims(summaries: dict[str, pd.DataFrame], effect: float) -> list[Cla
         (
             r"lifted visits by (\d\.\d) points, and with (\d[\d,]*) customers no learner",
             [effect * PERCENT, nothing_beats_random],
+        ),
+        (r"a real lift of about (\d) point", [criteo_effect * PERCENT]),
+        (r"no model beat random reliably below (\d[\d,]*)", [criteo.beats_random]),
+        (
+            r"none beat the \"likely to buy\" model at any size up to (\d[\d,]*)",
+            [criteo.nothing_further],
         ),
         (r"(\d[\d,]*) customers at the earliest", [sizes.first_pair]),
         (r"never told apart up to (\d[\d,]*)", [sizes.unresolved]),
@@ -115,7 +128,7 @@ def load(results_dir: Path) -> tuple[list, pd.DataFrame, dict, pd.DataFrame] | s
     for loaded in (hillstrom, criteo, power, base_models):
         if isinstance(loaded, str):
             return loaded
-    return list(hillstrom), criteo[0], power[0], base_models[1]
+    return list(hillstrom), criteo, power.summaries, base_models[1]
 
 
 def check_marketing(readme: str, results_dir: Path = RESULTS) -> tuple[list[str], int]:
@@ -126,11 +139,12 @@ def check_marketing(readme: str, results_dir: Path = RESULTS) -> tuple[list[str]
     loaded = load(results_dir)
     if isinstance(loaded, str):
         return [loaded], 0
-    (results, stability, ate), criteo_results, summaries, comparisons = loaded
+    (results, stability, ate), criteo, summaries, comparisons = loaded
+    criteo_results, _, criteo_ate, _ = criteo
     claims = [
         *leak_claims(results, stability),
         *criteo_claims(criteo_results),
-        *sizing_claims(summaries, ate["effect"]),
+        *sizing_claims(summaries, ate["effect"], criteo_ate["effect"]),
         *model_claims(comparisons),
     ]
     return check_prose("marketing", prose_of(text), claims)

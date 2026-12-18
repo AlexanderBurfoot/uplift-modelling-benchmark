@@ -1,4 +1,4 @@
-"""Check the README's Hillstrom section against the Hillstrom results.
+"""Check docs/RESULTS.md's Hillstrom section against the Hillstrom results.
 
 Compares the table with results/hillstrom_stability.csv and every prose
 number with the three Hillstrom results files.
@@ -96,7 +96,7 @@ def check_table(
             checked += len(values)
     missing = set(ROWS.values()) - seen
     if missing:
-        failures.append(f"README Hillstrom table is missing rows: {sorted(missing)}")
+        failures.append(f"RESULTS.md Hillstrom table is missing rows: {sorted(missing)}")
     return failures, checked
 
 
@@ -231,10 +231,10 @@ def load(results_dir: Path) -> tuple[pd.DataFrame, pd.DataFrame, pd.Series] | st
 
 
 def check_hillstrom(readme: str, results_dir: Path = RESULTS) -> tuple[list[str], int]:
-    """Compare every number in the README's Hillstrom section with the results."""
+    """Compare every number in RESULTS.md's Hillstrom section with the results."""
     text = section(readme, HEADING)
     if not text:
-        return [f"README has no '{HEADING}' section"], 0
+        return [f"RESULTS.md has no '{HEADING}' section"], 0
     loaded = load(results_dir)
     if isinstance(loaded, str):
         return [loaded], 0

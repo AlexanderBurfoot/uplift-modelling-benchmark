@@ -8,7 +8,7 @@ import pytest
 
 from scripts.pinned_environment import reproduction_blockers
 from scripts.readme_base_models import FILES, check_base_models
-from scripts.readme_common import README
+from scripts.readme_common import RESULTS_DOC
 from scripts.readme_synthetic import FILES as SYNTHETIC_FILES
 from scripts.run_base_models import (
     BASE_MODEL,
@@ -113,12 +113,12 @@ FOREST_UNBALANCED = "| Unbalanced arms | Forest | 0.06 | 0.43 | 0.47 | **0.70** 
 
 @pytest.fixture
 def readme():
-    return README.read_text()
+    return RESULTS_DOC.read_text()
 
 
 def failures_after(readme: str, old: str, new: str, results_dir=RESULTS) -> list[str]:
     altered = readme.replace(old, new)
-    assert altered != readme, f"README no longer contains {old!r}"
+    assert altered != readme, f"RESULTS.md no longer contains {old!r}"
     return check_base_models(altered, results_dir)[0]
 
 

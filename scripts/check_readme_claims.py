@@ -1,8 +1,9 @@
-"""Verify the numbers in the README against the committed results.
+"""Verify the numbers in the README and docs/RESULTS.md against the results.
 
 The most common way a portfolio repo embarrasses its author is a README
 quoting numbers from a run that no longer matches the code. This compares
-every number the README reports with the results files:
+every number the two documents report with the results files. The
+marketing summary is in the README, every other section in RESULTS.md:
 
     marketing summary    the Hillstrom, sample-size and base-model files below
     synthetic section    results/synthetic_{results,comparisons,leak}.csv
@@ -34,31 +35,34 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from scripts.pinned_environment import LOCK, RECORDS, check_records  # noqa: E402
 from scripts.readme_base_models import check_base_models  # noqa: E402
-from scripts.readme_common import README, RESULTS  # noqa: E402
+from scripts.readme_common import README, RESULTS, RESULTS_DOC  # noqa: E402
 from scripts.readme_criteo import check_criteo  # noqa: E402
 from scripts.readme_hillstrom import check_hillstrom  # noqa: E402
 from scripts.readme_marketing import check_marketing  # noqa: E402
 from scripts.readme_power import check_power  # noqa: E402
 from scripts.readme_synthetic import check_synthetic  # noqa: E402
 
+# (section, check, the document holding the section)
 CHECKS = [
-    ("marketing", check_marketing),
-    ("synthetic", check_synthetic),
-    ("Hillstrom", check_hillstrom),
-    ("Criteo", check_criteo),
-    ("sample-size", check_power),
-    ("base-model", check_base_models),
+    ("marketing", check_marketing, README),
+    ("synthetic", check_synthetic, RESULTS_DOC),
+    ("Hillstrom", check_hillstrom, RESULTS_DOC),
+    ("Criteo", check_criteo, RESULTS_DOC),
+    ("sample-size", check_power, RESULTS_DOC),
+    ("base-model", check_base_models, RESULTS_DOC),
 ]
 
 
 def main() -> int:
-    readme = README.read_text()
     failures = []
-    for name, check in CHECKS:
-        found, checked = check(readme)
+    for name, check, document in CHECKS:
+        found, checked = check(document.read_text(encoding="utf-8"))
         failures += found
         if not found:
-            print(f"  README {name} section matches results ({checked} numbers checked)")
+            print(
+                f"  {document.name} {name} section matches results "
+                f"({checked} numbers checked)"
+            )
 
     found = check_records(RESULTS)
     failures += found
@@ -68,7 +72,7 @@ def main() -> int:
     for failure in failures:
         print(f"FAIL  {failure}")
     if failures:
-        print(f"\n{len(failures)} mismatch(es) between README and results.")
+        print(f"\n{len(failures)} mismatch(es) between the documents and results.")
         return 1
     return 0
 

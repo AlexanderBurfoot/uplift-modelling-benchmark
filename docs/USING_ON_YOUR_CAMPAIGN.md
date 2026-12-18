@@ -2,8 +2,8 @@
 
 For an analyst who has run a test campaign and wants to know whom the next
 one should reach. It assumes Python and pandas. The [README](../README.md)
-says which methods to trust and why; this guide says how to apply them to
-a team's own data.
+and [the results](RESULTS.md) say which methods to trust and why; this
+guide says how to apply them to a team's own data.
 
 The code below runs as written on a file called `campaign.csv`, and a test
 (`tests/test_campaign_guide.py`) runs it on synthetic data so that it
@@ -41,10 +41,10 @@ of customers assigned the campaign, which they take from the data. If
 different segments were held back at different rates, that share differs
 by segment and the estimates are biased: analyse each segment on its own.
 
-**Enough customers.** Read the README's
-[sample-size section](../README.md#how-large-an-experiment-needs-to-be)
-before fitting anything. Below the sizes it gives, the ranking a model
-produces is mostly noise, however good the model.
+**Enough customers.** Read the
+[sample-size section](RESULTS.md#how-large-an-experiment-needs-to-be)
+of the results before fitting anything. Below the sizes it gives, the
+ranking a model produces is mostly noise, however good the model.
 
 ## 2. Running the learners
 
@@ -131,9 +131,9 @@ Plot `gains` against `fraction` with any charting tool. To read it:
   campaign: contacting them cost conversions.
 - **One split is one draw.** Rerun with several values of `random_state`
   and trust an ordering only if it holds on most of them. Expect the
-  uplift learners to trade places: on the README's real data no two are
-  reliably told apart. The gaps to trust first are those to random
-  targeting and to the response model.
+  uplift learners to trade places: on the real data in
+  [the results](RESULTS.md) no two are reliably told apart. The gaps to
+  trust first are those to random targeting and to the response model.
 
 ## 4. Choosing how many to contact
 
@@ -167,9 +167,10 @@ Replace the two constants with the campaign's own figures. Then:
   divided by value conversions. If the test's average lift, the campaign
   group's conversion rate minus the held-back group's, is below that line,
   contacting everyone loses money and a model helps only by finding the
-  customers above it; the README's Hillstrom section shows this case. If
-  the average lift is far above the line, contacting everyone may be the
-  best plan, and a model adds little.
+  customers above it; the
+  [Hillstrom section](RESULTS.md#results-on-hillstrom) of the results
+  shows this case. If the average lift is far above the line, contacting
+  everyone may be the best plan, and a model adds little.
 - **Choose the depth, not a threshold on the score.** Individual uplift
   estimates are noisy, so "contact everyone with an estimated uplift above
   the break-even" contacts the wrong number of people. The depth chosen
