@@ -20,7 +20,7 @@ from uplift.metrics import (
 from uplift.registry import BASE_MODEL_LEARNERS, DIAGNOSTICS, LEARNERS
 from uplift.trees import UpliftForest, UpliftTree
 
-__version__ = "1.0.0"
+__version__ = "1.1.0"
 
 __all__ = [
     "DGPConfig",

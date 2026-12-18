@@ -5,7 +5,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "uplift-modelling-benchmark"
-version = "1.0.0"
+version = "1.1.0"
 description = "Uplift modelling benchmark for marketing: which methods to trust, the likely-to-buy mistake, and how large a test campaign must be"
 license = "MIT"
 license-files = ["LICENSE"]
