@@ -10,6 +10,7 @@ import pandas as pd
 import pytest
 
 from scripts.run_hillstrom import (
+    CURVE_DEPTHS,
     EVERYONE,
     TARGET_FRACTION,
     UNRANKED,
@@ -18,6 +19,7 @@ from scripts.run_hillstrom import (
     evaluate,
     leak_difference,
     paired_differences,
+    qini_curves,
     summarise,
     write_outputs,
 )
@@ -150,9 +152,16 @@ def test_ate_summary_is_one_row_matching_the_average_effect(two_arm_frame):
     assert ate.loc[0, "treated_share"] == pytest.approx(0.5)
 
 
-def test_every_learner_gets_a_real_qini_and_only_the_unranked_row_is_nan():
+@pytest.fixture(scope="module")
+def small_experiment():
     frame = generate(DGPConfig(n=SMALL_EXPERIMENT_SIZE, seed=0))
-    frame = frame[["treatment", "outcome", *feature_columns(frame)]]
+    return frame[["treatment", "outcome", *feature_columns(frame)]]
+
+
+def test_every_learner_gets_a_real_qini_and_only_the_unranked_row_is_nan(
+    small_experiment,
+):
+    frame = small_experiment
     rows = pd.DataFrame(evaluate(frame, feature_columns(frame), seed=0))
 
     learners = rows[rows["learner"] != UNRANKED]
@@ -165,8 +174,29 @@ def test_every_learner_gets_a_real_qini_and_only_the_unranked_row_is_nan():
     assert unranked["depth"] == EVERYONE
 
 
+def test_qini_curves_pass_through_each_learners_incremental_count(small_experiment):
+    """The curve refits evaluate's split, so it agrees with evaluate's rows."""
+    frame = small_experiment
+    columns = feature_columns(frame)
+    rows = pd.DataFrame(evaluate(frame, columns, seed=0)).set_index("learner")
+    curves = qini_curves(frame, columns, seed=0)
+
+    assert set(curves["learner"]) == set(LEARNERS) | set(DIAGNOSTICS)
+    for learner, curve in curves.groupby("learner"):
+        assert list(curve["depth"]) == list(CURVE_DEPTHS)
+        assert curve["incremental"].iloc[0] == 0.0
+        at_target = curve[curve["depth"] == TARGET_FRACTION]["incremental"]
+        assert at_target.item() == rows.loc[learner, "incremental_at_depth"]
+
+
 def test_outputs_round_trip_through_csv(results, two_arm_frame, tmp_path):
-    write_outputs(results, ate_summary(two_arm_frame), tmp_path)
+    curves = pd.DataFrame(
+        {"seed": 0, "learner": "s-learner", "depth": CURVE_DEPTHS, "incremental": 1.0}
+    )
+    write_outputs(results, curves, ate_summary(two_arm_frame), tmp_path)
+
+    stored_curves = pd.read_csv(tmp_path / "hillstrom_qini_curve.csv")
+    pd.testing.assert_frame_equal(stored_curves, curves, check_dtype=False)
 
     per_split = pd.read_csv(tmp_path / "hillstrom_results.csv")
     assert per_split[per_split["learner"] == UNRANKED]["qini_auc"].isna().all()

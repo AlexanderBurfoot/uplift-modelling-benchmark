@@ -9,11 +9,12 @@ The learners are fitted on a fixed random draw of CRITEO_ROWS users, not
 all 14 million: twenty splits of every learner at full size would take
 many hours, and the draw is large enough to measure the average effect
 many times over. The plain A/B result uses every user. Stops unless the
-installed libraries match requirements-results.txt. Writes five files to
+installed libraries match requirements-results.txt. Writes six files to
 results/:
 
     criteo_results.csv      one row per split and learner
     criteo_stability.csv    range, mean and spread per learner across splits
+    criteo_qini_curve.csv   each learner's Qini curve on the first split
     criteo_ate.csv          the plain A/B result on every user
     criteo_balance.csv      how well the features predict who was treated
     criteo_environment.csv  library versions, Python and platform used
@@ -43,6 +44,7 @@ from scripts.run_hillstrom import (  # noqa: E402
     evaluate,
     leak_difference,
     paired_differences,
+    qini_curves,
     summarise,
 )
 from uplift.criteo import FEATURES, load_criteo, subsample  # noqa: E402
@@ -89,12 +91,17 @@ def treatment_balance(frame: pd.DataFrame, seed: int = BALANCE_SEED) -> pd.DataF
 
 
 def write_outputs(
-    results: pd.DataFrame, ate: pd.DataFrame, balance: pd.DataFrame, directory: Path
+    results: pd.DataFrame,
+    curves: pd.DataFrame,
+    ate: pd.DataFrame,
+    balance: pd.DataFrame,
+    directory: Path,
 ) -> None:
     """Write the per-split results, the summaries and the environment record."""
     directory.mkdir(exist_ok=True)
     results.to_csv(directory / "criteo_results.csv", index=False)
     summarise(results, METRICS).to_csv(directory / "criteo_stability.csv")
+    curves.to_csv(directory / "criteo_qini_curve.csv", index=False)
     ate.to_csv(directory / "criteo_ate.csv", index=False)
     balance.to_csv(directory / "criteo_balance.csv", index=False)
     environment_record().to_csv(directory / "criteo_environment.csv", index=False)
@@ -119,7 +126,8 @@ def main(seeds: tuple[int, ...] = SPLIT_SEEDS) -> pd.DataFrame:
         rows.extend(evaluate(frame, list(FEATURES), seed))
         print(f"  split seed={seed} done", flush=True)
     results = pd.DataFrame(rows).drop(columns="profit_at_depth")
-    write_outputs(results, ate, balance, RESULTS)
+    curves = qini_curves(frame, list(FEATURES))
+    write_outputs(results, curves, ate, balance, RESULTS)
 
     print(f"\nAcross {len(seeds)} splits:\n")
     print(summarise(results, METRICS).round(2).to_string())

@@ -26,6 +26,7 @@ __all__ = [
     "qini_auc",
     "qini_coefficient",
     "incremental_at_k",
+    "incremental_at_depths",
     "treated_at_k",
     "pehe",
     "effect_correlation",
@@ -98,8 +99,22 @@ def incremental_at_k(y, treatment, score, k: float) -> float:
     """Incremental conversions from targeting the top ``k`` fraction."""
     if not 0.0 < k <= 1.0:
         raise ValueError("k must lie in (0, 1]")
-    fraction, gains = qini_curve(y, treatment, score)
-    return float(gains[_depth(k, len(gains) - 1)])
+    return float(incremental_at_depths(y, treatment, score, [k])[0])
+
+
+def incremental_at_depths(y, treatment, score, depths) -> np.ndarray:
+    """Incremental conversions at each targeting depth, from one Qini curve.
+
+    The curve read at fixed fractions, so curves from test sets of
+    different sizes can be stored and drawn on the same grid. A depth of
+    zero targets nobody and gives zero.
+    """
+    depths = np.asarray(depths, dtype=float).ravel()
+    if np.any((depths < 0.0) | (depths > 1.0)):
+        raise ValueError("depths must lie in [0, 1]")
+    _, gains = qini_curve(y, treatment, score)
+    n = len(gains) - 1
+    return np.array([gains[_depth(k, n)] for k in depths])
 
 
 def treated_at_k(treatment, score, k: float) -> int:

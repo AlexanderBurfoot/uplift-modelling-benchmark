@@ -40,6 +40,17 @@ against their 872.7 to 956.5, and without the leak: there the users
 likeliest to visit anyway were also, in the main, those the ads moved
 most. Only a test with a held-back group tells the two cases apart.
 
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/charts/qini-curves-dark.svg">
+  <img alt="Qini curves on one train-test split of each dataset: incremental visits against the share of customers contacted, for the five uplift learners, the response model and random targeting." src="docs/charts/qini-curves-light.svg">
+</picture>
+
+*Incremental visits as more customers are contacted, in the order each
+model ranks them, on one train-test split of each dataset. The higher a
+curve rises above the dashed line, the earlier the model found the
+customers the campaign moves. One split is noisy; the Hillstrom and Criteo
+sections below use all of them.*
+
 **Size the test campaign for the decision.** In a campaign that lifts
 conversion by 5 points on average, a test of 20,000 customers is enough
 for the S-, X- and DR-learners to beat random targeting reliably, and
@@ -77,6 +88,7 @@ the learners, reading the Qini curve and choosing how many to contact.
 | `uplift/data.py` | Hillstrom email experiment loader |
 | `uplift/criteo.py` | Criteo advertising experiment loader |
 | `docs/USING_ON_YOUR_CAMPAIGN.md` | Applying the learners to a team's own test campaign |
+| `docs/charts/` | The charts below, drawn from `results/` by `scripts/make_charts.py` |
 
 The learners are written from their definitions rather than imported, and
 `tests/test_reference.py` checks them against causalml's implementations:
@@ -348,7 +360,8 @@ estimates individual effects accurately cannot be checked here. That is the
 question the synthetic benchmark exists to answer.
 
 Per-split numbers are in `results/hillstrom_results.csv`, the ranges
-(including the control-only diagnostic) in `results/hillstrom_stability.csv`
+(including the control-only diagnostic) in `results/hillstrom_stability.csv`,
+the Qini curves of the first split in `results/hillstrom_qini_curve.csv`
 and the A/B result in `results/hillstrom_ate.csv`.
 
 ## Results on Criteo
@@ -427,8 +440,18 @@ is among the best. Neither could have been told in advance. A team that
 holds back a random group can compare the two kinds of model directly, as
 here, and should, before choosing one.
 
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/charts/qini-areas-dark.svg">
+  <img alt="Qini area on every train-test split of Hillstrom and of Criteo, one row per strategy. On Hillstrom the response model sits well to the left of every uplift learner; on Criteo it sits among them." src="docs/charts/qini-areas-light.svg">
+</picture>
+
+*Each dot is one train-test split and the bar marks the mean. The spread
+within a row is as wide as the gaps between rows, which is why one split
+cannot rank the learners.*
+
 Per-split numbers are in `results/criteo_results.csv`, the ranges
 (including the control-only diagnostic) in `results/criteo_stability.csv`,
+the Qini curves of the first split in `results/criteo_qini_curve.csv`,
 the A/B result in `results/criteo_ate.csv` and the balance check in
 `results/criteo_balance.csv`.
 
@@ -617,6 +640,19 @@ roughly 25 times as many customers, for the reason the next paragraph
 gives, so with a small expected lift and an ordinary test, the honest
 plan is a larger test or no model.
 
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/charts/sample-size-dark.svg">
+  <img alt="How clearly one synthetic test shows each gap, against the number of customers in the test, for a large and a small campaign lift." src="docs/charts/sample-size-light.svg">
+</picture>
+
+*Each line is one synthetic gap from the table, divided by how much it
+varies from one test to the next; a single test finds the gap reliably
+once its line is above the dashed threshold. On the large lift, beating
+random and beating the response model clear it early, while telling two
+uplift learners apart takes far larger tests and some pairs never get
+there. On the small lift the lines stay near the threshold until the
+largest sizes.*
+
 **A 1pp effect needs roughly 25 times the sample of a 5pp one.** Detection
 depends on the effect against noise that shrinks as one over the square
 root of the sample, so a fifth of the effect needs 25 times the people.
@@ -654,8 +690,8 @@ so the declared floor is tested rather than assumed.
 
 ```bash
 python3 -m venv .venv && source .venv/bin/activate
-pip install -e ".[dev]"
-pytest                          # 381 passed, 8 skipped
+pip install -e ".[dev,charts]"
+pytest                          # 406 passed, 8 skipped
 ```
 
 The editable install matters: the tests import `uplift`, and bare `pytest`
@@ -665,7 +701,7 @@ Of the 8 skipped, 7 refit a committed run and compare it with the stored
 results, which holds only under the library versions that produced them.
 With the lock below installed they run, the random-forest ones only on
 macOS on Apple silicon, where the results were produced; there the count
-becomes 387 passed, 2 skipped. One of those two waits for Criteo's file to be downloaded,
+becomes 412 passed, 2 skipped. One of those two waits for Criteo's file to be downloaded,
 which the Criteo run does; the other is the causalml check described at
 the end of this section.
 
@@ -683,6 +719,15 @@ python scripts/run_hillstrom_power.py       # the sample-size section, Hillstrom
 python scripts/run_base_models.py           # the base-model section, synthetic
 python scripts/run_hillstrom_base_models.py # the base-model section, Hillstrom
 python scripts/run_criteo.py                # the Criteo section
+```
+
+The charts are drawn from the committed results and fit nothing, so
+redraw them after regenerating. Under the matplotlib version they were
+drawn with, `tests/test_charts.py` fails when they no longer match:
+
+```bash
+pip install -e ".[charts]"
+python scripts/make_charts.py               # docs/charts, light and dark
 ```
 
 The synthetic power run fits every learner but the uplift forest on

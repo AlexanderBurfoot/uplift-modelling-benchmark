@@ -7,11 +7,12 @@ ranking metrics apply. Downloads the dataset to data/raw on first run.
 
 Repeats the train-test split over several seeds, because on one split the
 ordering of the uplift learners is decided by noise. Stops unless the
-installed libraries match requirements-results.txt. Writes four files to
+installed libraries match requirements-results.txt. Writes five files to
 results/:
 
     hillstrom_results.csv      one row per split and learner
     hillstrom_stability.csv    range, mean and spread per learner across splits
+    hillstrom_qini_curve.csv   each learner's Qini curve on the first split
     hillstrom_ate.csv          the plain A/B result on the full sample
     hillstrom_environment.csv  library versions, Python and platform used
 """
@@ -20,10 +21,11 @@ from __future__ import annotations
 
 import math
 import sys
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Iterator, Mapping
 from itertools import combinations
 from pathlib import Path
 
+import numpy as np
 import pandas as pd
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
@@ -56,6 +58,12 @@ TARGET_FRACTION = 0.3
 EVERYONE = 1.0
 SPLIT_SEEDS = tuple(range(20))
 Z_95 = 1.96
+
+# The README draws the Qini curve of one split, read at every percentage
+# point of the test set contacted.
+CURVE_SEED = SPLIT_SEEDS[0]
+CURVE_STEPS = 100
+CURVE_DEPTHS = np.arange(CURVE_STEPS + 1) / CURVE_STEPS
 
 UNRANKED = "target everyone"
 SUMMARY_METRICS = ["qini_auc", "incremental_at_depth", "profit_at_depth"]
@@ -115,11 +123,34 @@ def targeting_row(
     }
 
 
+Builder = Callable[[type[BaseLearner]], BaseLearner]
+
+
+def split(frame: pd.DataFrame, seed: int) -> tuple[pd.DataFrame, pd.DataFrame]:
+    """The training and test customers of one split."""
+    train = frame.sample(frac=TRAIN_FRACTION, random_state=seed)
+    return train, frame.drop(train.index)
+
+
+def predicted_uplifts(
+    train: pd.DataFrame,
+    test: pd.DataFrame,
+    columns: list[str],
+    build: Builder,
+    learners: Mapping[str, type[BaseLearner]],
+) -> Iterator[tuple[str, np.ndarray]]:
+    """Each learner's name and its predicted uplift for the test customers."""
+    X_train, X_test = train[columns].values, test[columns].values
+    for name, cls in learners.items():
+        model = build(cls).fit(X_train, train["treatment"], train["outcome"])
+        yield name, model.predict_uplift(X_test)
+
+
 def evaluate(
     frame: pd.DataFrame,
     columns: list[str],
     seed: int,
-    build: Callable[[type[BaseLearner]], BaseLearner] = with_default_models,
+    build: Builder = with_default_models,
     learners: Mapping[str, type[BaseLearner]] = FITTED,
 ) -> list[dict]:
     """Fit each of ``learners`` on one split and score it on the test.
@@ -127,14 +158,9 @@ def evaluate(
     ``build`` turns a learner class into an unfitted learner, as in the
     synthetic benchmark, so other base models can be swapped in.
     """
-    train = frame.sample(frac=TRAIN_FRACTION, random_state=seed)
-    test = frame.drop(train.index)
-    X_train, X_test = train[columns].values, test[columns].values
-
+    train, test = split(frame, seed)
     rows = []
-    for name, cls in learners.items():
-        model = build(cls).fit(X_train, train["treatment"], train["outcome"])
-        predicted = model.predict_uplift(X_test)
+    for name, predicted in predicted_uplifts(train, test, columns, build, learners):
         qini_auc = metrics.qini_auc(test["outcome"], test["treatment"], predicted)
         rows.append(targeting_row(name, seed, test, predicted, TARGET_FRACTION, qini_auc))
 
@@ -145,6 +171,33 @@ def evaluate(
     unranked = test["outcome"] * 0 + 1
     rows.append(targeting_row(UNRANKED, seed, test, unranked, EVERYONE, math.nan))
     return rows
+
+
+def qini_curves(
+    frame: pd.DataFrame,
+    columns: list[str],
+    seed: int = CURVE_SEED,
+    learners: Mapping[str, type[BaseLearner]] = FITTED,
+) -> pd.DataFrame:
+    """Each learner's incremental outcomes against the share contacted, on one split.
+
+    Refits the split ``evaluate`` fits for the same seed, so the models and
+    their rankings are the same ones: the curve at the targeting depth
+    equals that split's incremental count in the per-split results.
+    """
+    train, test = split(frame, seed)
+    rows = []
+    for name, predicted in predicted_uplifts(
+        train, test, columns, with_default_models, learners
+    ):
+        incremental = metrics.incremental_at_depths(
+            test["outcome"], test["treatment"], predicted, CURVE_DEPTHS
+        )
+        rows.extend(
+            {"seed": seed, "learner": name, "depth": depth, "incremental": gain}
+            for depth, gain in zip(CURVE_DEPTHS, incremental, strict=True)
+        )
+    return pd.DataFrame(rows)
 
 
 def summarise(
@@ -200,11 +253,14 @@ def leak_difference(results: pd.DataFrame) -> pd.DataFrame:
     return compare_pairs(results, [LEAK])
 
 
-def write_outputs(results: pd.DataFrame, ate: pd.DataFrame, directory: Path) -> None:
+def write_outputs(
+    results: pd.DataFrame, curves: pd.DataFrame, ate: pd.DataFrame, directory: Path
+) -> None:
     """Write the per-split results, the summaries and the environment record."""
     directory.mkdir(exist_ok=True)
     results.to_csv(directory / "hillstrom_results.csv", index=False)
     summarise(results).to_csv(directory / "hillstrom_stability.csv")
+    curves.to_csv(directory / "hillstrom_qini_curve.csv", index=False)
     ate.to_csv(directory / "hillstrom_ate.csv", index=False)
     environment_record().to_csv(directory / "hillstrom_environment.csv", index=False)
 
@@ -233,7 +289,7 @@ def main(
         print(f"  split seed={seed} done", flush=True)
 
     results = pd.DataFrame(rows)
-    write_outputs(results, ate, RESULTS)
+    write_outputs(results, qini_curves(frame, columns), ate, RESULTS)
 
     print(f"\nAcross {len(seeds)} splits:\n")
     print(summarise(results).round(2).to_string())

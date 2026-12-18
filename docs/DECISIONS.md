@@ -811,6 +811,40 @@ on the same commit passed. A missing file counts as a changed conclusion
 in the compare step, which is why a capacity failure turned the run red;
 that is the intended strictness, and the rerun is the remedy.
 
+## 2026-12-17 — Charts in the README
+
+Three charts, each in a light and a dark version that the README picks by
+the reader's GitHub theme: Qini curves on one split of each real dataset,
+Qini area on every split, and how clearly one synthetic test shows each
+gap against its size. `scripts/make_charts.py` draws them from `results/`
+alone and fits nothing.
+
+The curves needed data the results did not hold, only one area per
+split. `run_hillstrom.py` and `run_criteo.py` now also write
+`*_qini_curve.csv`: every learner's curve on the first split, read at
+each percentage point contacted. The curves refit that split rather than
+keep the scores `evaluate` computes, so `evaluate` and its six callers
+are unchanged; the cost is one more fit of each learner, about a minute
+on Criteo. Both runs were repeated under the lock: every existing results
+file came out byte for byte the same, and a test holds the committed
+curves to the per-split results at the 30% depth and at the endpoint.
+
+matplotlib is an optional extra, not part of the lock, because no number
+in the README depends on it. The committed charts record the version that
+drew them (`CHARTS_MATPLOTLIB`) and a test redraws and compares them byte
+for byte under that version only. matplotlib names each clip region by
+hashing its corners at full precision, and a newer numpy and pandas
+changed those ids with nothing drawn differently; the script numbers the
+ids in order of appearance, so the files depend only on what is drawn.
+
+The three series colours pass the palette check against both GitHub
+backgrounds. Orange and aqua are below 3:1 contrast on white, so every
+series also has a legend entry or a row label. The alt text and captions
+carry no digits and so add no claims to the README check; what they say
+was checked against the drawn charts.
+
 ## Open
 
-Nothing open.
+The two curve files have been produced on macOS only. The next run of the
+regenerate workflow compares them across platforms, as it does every file
+in `results/`.

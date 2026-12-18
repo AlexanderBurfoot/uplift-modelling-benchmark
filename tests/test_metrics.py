@@ -98,6 +98,25 @@ def test_incremental_at_full_depth_matches_the_curve_endpoint(experiment):
     )
 
 
+def test_incremental_at_depths_reads_the_curve_at_each_depth(experiment):
+    y, t, tau = experiment["outcome"], experiment["treatment"], experiment["tau"]
+    depths = [0.0, 0.1, 0.3, 1.0]
+    read = metrics.incremental_at_depths(y, t, tau, depths)
+    assert read[0] == 0.0
+    for depth, value in zip(depths[1:], read[1:], strict=True):
+        assert value == metrics.incremental_at_k(y, t, tau, depth)
+
+
+@pytest.mark.parametrize("depth", [-0.1, 1.5])
+def test_incremental_at_depths_rejects_a_depth_outside_the_unit_interval(
+    experiment, depth
+):
+    with pytest.raises(ValueError):
+        metrics.incremental_at_depths(
+            experiment["outcome"], experiment["treatment"], experiment["tau"], [depth]
+        )
+
+
 def test_targeting_the_top_decile_by_true_effect_beats_targeting_everyone(experiment):
     """The core claim of uplift modelling, stated as a test.
 
