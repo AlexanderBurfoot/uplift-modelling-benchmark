@@ -87,7 +87,9 @@ checked by a second, on 16 December 2026: every file it appears in
 reproduced exactly on all three runners, so its numbers do not depend on
 the processor, and the differences above were the only ones. A third,
 after Criteo was added, reproduced every Criteo file exactly on all three
-as well.
+as well. A fourth, after the Qini curves and the Criteo sample-size check,
+reproduced both on all three: exactly, but for the last digits of some
+Criteo sample-size p-values on Linux and Windows, which change no verdict.
 
 The `regenerate results` workflow in `.github/workflows/regenerate.yml`
 reruns the check. Started by hand from the Actions tab, it reruns every

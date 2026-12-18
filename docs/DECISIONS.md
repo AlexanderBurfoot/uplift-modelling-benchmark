@@ -893,10 +893,29 @@ is detected at all. The sample-size chart gains a Criteo panel. A test
 refits one committed draw of 20,000 for the boosted learners, under the
 lock and with the data downloaded.
 
+## 2026-12-18 — Fourth regeneration: curves and Criteo sample sizes reproduce
+
+Run 50204608300 regenerated all eight scripts on all three runners after
+the charts and the Criteo sample-size check were added. Both Qini-curve
+files and the three Criteo sample-size files reproduced on Linux, macOS
+and Windows, byte for byte but for one column: in the Criteo sample-size
+summary, about 50 of the 105 p-values on Linux and on Windows differ in
+the last digits, by at most 4e-16 (a relative 3e-14), which is
+rounding in the t distribution. Every interval, effect-to-noise ratio
+and verdict there is exact, so the sizes RESULTS.md quotes do not
+depend on the processor. Every other file matched the third run: exact
+everywhere but the known base-model differences, with the same largest
+values (3.84, 17.2 and 0.00095). No conclusion changed in any of the 529
+rows checked, and the README and RESULTS.md checks passed on all three.
+
+The Criteo sample-size job took 24 minutes on Linux, 35 on macOS and 48
+on Windows, so it did not lengthen the run: that took 90 minutes, set as
+before by the synthetic sample-size run on Windows (89). The push CI for
+the same commits redrew every chart under matplotlib 3.11.2 on Linux and
+matched the committed SVGs byte for byte, on Python 3.12, 3.13 and 3.14;
+on 3.10, where pip offers matplotlib 3.10.9 at most, that test skips as
+intended.
+
 ## Open
 
-The Qini-curve files and the three Criteo sample-size files have been
-produced on macOS only. The next run of the regenerate workflow compares
-them across platforms, as it does every file in `results/`; the Criteo
-sample-size job may lengthen that run, whose time is so far set by the
-synthetic sample-size run on Windows.
+Nothing open.
